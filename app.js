@@ -192,14 +192,20 @@ boot();
     if (!box || box.dataset.blkBusy) return;
     box.dataset.blkBusy = '1';
 
-    q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,role', 'GET', null, function(e, list) {
+    q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,email,role', 'GET', null, function(e, list) {
       delete box.dataset.blkBusy;
       if (e || !list) return;
       list.forEach(function(cl) {
         var row = Array.from(box.querySelectorAll('div')).find(function(d) {
-          return d.textContent && d.textContent.indexOf(cl.company_name) !== -1 && d.children.length >= 1 && d.offsetHeight < 55;
+          return d.textContent && d.textContent.indexOf(cl.company_name) !== -1 && d.children.length >= 1 && d.offsetHeight < 75;
         });
         if (!row) return;
+        if (cl.email && !row.querySelector('.wms-cl-mail')) {
+          var emTag = mk('div', 'font-size:10.5px;opacity:.7;font-weight:400;width:100%;margin-top:2px;word-break:break-all', '✉️ ' + cl.email);
+          emTag.className = 'wms-cl-mail';
+          row.style.flexWrap = 'wrap';
+          row.appendChild(emTag);
+        }
         var isBlk = cl.role === 'blocked';
         var btn = row.querySelector('.wms-blk-btn');
         if (!btn) {
@@ -338,15 +344,15 @@ boot();
         if (e) {
           if (e.indexOf('already registered') !== -1) {
             setMode(false);
-            err.style.color = '#38bdf8';
-            err.textContent = 'Этот email уже зарегистрирован! Нажмите кнопку «Войти» ниже.';
-            return;
-          }
-          btn.textContent = 'Зарегистрироваться';
-          err.textContent = e;
-          return;
-        }
-        var uid = (d.user && d.user.id) || d.id;
+err.style.color = '#38bdf8';
+err.textContent = 'Этот email уже зарегистрирован! Нажмите кнопку «Войти» ниже.';
+return;
+}
+btn.textContent = 'Зарегистрироваться';
+err.textContent = e;
+return;
+}
+var uid = (d.user && d.user.id) || d.id;
 q('/rest/v1/profiles', 'POST', { id: uid, email: em, company_name: bn, role: 'client' }, function(e2) {
 if (e2) { btn.textContent = 'Зарегистрироваться'; err.textContent = e2; return; }
 if (d.access_token) { T = d.access_token; R = d.refresh_token || ''; I = uid; localStorage.setItem('t', T); localStorage.setItem('r', R); localStorage.setItem('i', I); boot(); }
@@ -354,6 +360,38 @@ else { err.style.color = '#059669'; err.textContent = 'Готово! Перек�
 });
 });
 };
+}
+function fixHistoryClear() {
+if (typeof P === 'undefined' || !P) return;
+var modalH = Array.from(document.querySelectorAll('h2,h3,h4,div,strong')).find(function(el) {
+return el.textContent && el.textContent.trim().indexOf('История') === 0 && el.offsetHeight > 0 && el.offsetHeight < 50;
+});
+if (!modalH) return;
+var box = modalH.parentElement;
+if (!box) return;
+var clrBtn = Array.from(box.querySelectorAll('button')).find(function(b) {
+return b.textContent && b.textContent.indexOf('Очистить') !== -1;
+});
+if (!clrBtn) {
+clrBtn = mk('button', 'background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;margin-left:8px', '🗑️ Очистить всё');
+modalH.appendChild(clrBtn);
+}
+if (!clrBtn.dataset.wmsFixed) {
+clrBtn.dataset.wmsFixed = '1';
+clrBtn.onclick = function(e) {
+e.preventDefault();
+e.stopPropagation();
+if (!confirm('Очистить всю историю операций?')) return;
+var filter = (P.role !== 'admin') ? ('client_id=eq.' + I) : 'id=not.is.null';
+['history', 'logs', 'operations'].forEach(function(tbl) {
+q('/rest/v1/' + tbl + '?' + filter, 'DELETE', null, function() {});
+});
+setTimeout(function() {
+var list = box.querySelector('div[style*="overflow"]');
+if (list) list.innerHTML = 'История очищена';
+}, 400);
+};
+}
 }
 function fillClients(sel) {
 if (!sel) return;
@@ -410,6 +448,7 @@ var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12
 inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
 }
 if (adm) renderBlockControls();
+fixHistoryClear();
 if (document.getElementById('ch-fab')) return;
 var fab = mk('button', 'position:fixed;right:20px;bottom:20px;z-index:9990;background:#4f46e5;color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.3);cursor:pointer;font-size:13.5px;font-weight:600', '💬 Чат с клиентом');
 fab.id = 'ch-fab'; document.body.appendChild(fab);
