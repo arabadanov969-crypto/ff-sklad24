@@ -1303,22 +1303,26 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
           }
         }
 
-        var itemsSummary = prods.slice(0, 15).map(function(p) { return (p.name || p.title || 'Товар') + ' (' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ' шт.)'; }).join(', ') || 'нет товаров';
+        var itemsSummary = prods.slice(0, 15).map(function(p) {
+          return (p.name || p.title || 'Товар') + ' (' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ' шт.)';
+        }).join(', ') || 'нет товаров';
+
         var sysPrompt = 'Ты живой, умный и дружелюбный ИИ-ассистент WMS-склада фулфилмента (WB/Ozon). Отвечай по-русски естественным человеческим языком. Данные склада: товаров ' + prods.length + ' поз. (' + itemsSummary + '), заявок ' + ords.length + ' шт.';
 
         chatDialog.push({ role: 'user', content: qRaw });
         if (chatDialog.length > 8) chatDialog = chatDialog.slice(-8);
 
-        var url = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
-        var k = 'sk-or-v1-' + '6341d736f77b2c14893848dca94065572c8da2d4ce0d6a56c0b933766594bece';
+        var proxyUrl = 'https://' + 'fulfillment-site-steel.vercel.app' + '/api/ai';
 
-        fetch(url, {
+        fetch(proxyUrl, {
           method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + k, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'openrouter/free', messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog) })
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog)
+          })
         }).then(function(r) { return r.json(); }).then(function(d) {
           var ans = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-          if (!ans) throw new Error((d && d.error && d.error.message) || 'Нет ответа');
+          if (!ans) throw new Error((d && d.error && d.error.message) || 'Нет ответа от ИИ');
           chatDialog.push({ role: 'assistant', content: ans });
           bubble.textContent = ans.trim();
           aiHistoryHtml = listEl.innerHTML;
