@@ -270,13 +270,21 @@ boot();
     box.append(cp, cl); bg.appendChild(box); document.body.appendChild(bg);
   }
 
-  function cleanLoginCard(box) {
-    if (!box) return;
-    Array.from(box.children).forEach(function(el) {
-      if (el.id === 'wms-auth-tabs') return;
-      if (el.tagName === 'DIV' && el.querySelector('button') && !el.querySelector('input')) {
-        el.remove();
+  function cleanLoginScreen(box) {
+    if (!box || (typeof P !== 'undefined' && P)) return;
+    Array.from(box.querySelectorAll('button')).forEach(function(b) {
+      var txt = (b.textContent || '').trim();
+      var isAllowed = txt === 'Войти' || txt === 'Зарегистрироваться' || txt.indexOf('Вход') !== -1 || txt.indexOf('Регистрация') !== -1;
+      if (!isAllowed) {
+        var wrap = b.parentElement;
+        b.style.display = 'none';
+        if (wrap && wrap !== box && wrap.id !== 'wms-auth-tabs' && !wrap.querySelector('input')) {
+          wrap.style.display = 'none';
+        }
       }
+    });
+    Array.from(document.querySelectorAll('body > button, body > div > button')).forEach(function(b) {
+      if (!box.contains(b)) b.style.display = 'none';
     });
   }
 
@@ -284,7 +292,7 @@ boot();
     var btn = Array.from(document.querySelectorAll('button')).find(function(b) { return b.textContent === 'Войти' || b.textContent === 'Зарегистрироваться'; });
     if (!btn) return;
     var box = btn.parentElement;
-    cleanLoginCard(box);
+    cleanLoginScreen(box);
     if (document.getElementById('wms-auth-tabs')) return;
 
     var inps = box.querySelectorAll('input'), emI = inps[0], pwI = inps[1], err = box.lastElementChild;
@@ -327,23 +335,32 @@ boot();
       if (!bn || !em || pw.length < 6) { err.style.color = 'red'; err.textContent = 'Заполните бренд, email и пароль (6+ симв.)'; return; }
       btn.textContent = 'Создаём...';
       q('/auth/v1/signup', 'POST', { email: em, password: pw }, function(e, d) {
-        if (e) { btn.textContent = 'Зарегистрироваться'; err.textContent = e; return; }
+        if (e) {
+          if (e.indexOf('already registered') !== -1) {
+            setMode(false);
+            err.style.color = '#38bdf8';
+            err.textContent = 'Этот email уже зарегистрирован! Нажмите кнопку «Войти» ниже.';
+            return;
+          }
+          btn.textContent = 'Зарегистрироваться';
+          err.textContent = e;
+          return;
+        }
         var uid = (d.user && d.user.id) || d.id;
-        q('/rest/v1/profiles', 'POST', { id: uid, email: em, company_name: bn, role: 'client' }, function(e2) {
-          if (e2) { btn.textContent = 'Зарегистрироваться'; err.textContent = e2; return; }
-          if (d.access_token) { T = d.access_token; R = d.refresh_token || ''; I = uid; localStorage.setItem('t', T); localStorage.setItem('r', R); localStorage.setItem('i', I); boot(); }
-          else { err.style.color = '#059669'; err.textContent = 'Готово! Переключитесь на «Вход» и войдите.'; setMode(false); }
-        });
-      });
-    };
-  }
-
-  function fillClients(sel) {
-    if (!sel) return;
-    q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,role', 'GET', null, function(e, d) {
-      if (e || !d) return;
-      var oldVal = sel.value || chCid;
-      sel.innerHTML = '';
+q('/rest/v1/profiles', 'POST', { id: uid, email: em, company_name: bn, role: 'client' }, function(e2) {
+if (e2) { btn.textContent = 'Зарегистрироваться'; err.textContent = e2; return; }
+if (d.access_token) { T = d.access_token; R = d.refresh_token || ''; I = uid; localStorage.setItem('t', T); localStorage.setItem('r', R); localStorage.setItem('i', I); boot(); }
+else { err.style.color = '#059669'; err.textContent = 'Готово! Переключитесь на «Вход» и войдите.'; setMode(false); }
+});
+});
+};
+}
+function fillClients(sel) {
+if (!sel) return;
+q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,role', 'GET', null, function(e, d) {
+if (e || !d) return;
+var oldVal = sel.value || chCid;
+sel.innerHTML = '';
 d.forEach(function(cl) {
 var label = (cl.role === 'blocked' ? '🚫 [БЛОК] ' : 'Бренд: ') + cl.company_name;
 sel.add(new Option(label, cl.id));
@@ -442,8 +459,8 @@ if (e) alert('Ошибка отправки сообщения: ' + e); else loa
 };
 snd.onclick = send; inp.onkeydown = function(e) { if (e.key === 'Enter') send(); };
 }
-new MutationObserver(setup).observe(document.body, { childList: true });
-setInterval(setup, 1000);
+new MutationObserver(setup).observe(document.body, { childList: true, subtree: true });
+setInterval(setup, 500);
 setInterval(kickIfBlocked, 4000);
 setup();
 })();
