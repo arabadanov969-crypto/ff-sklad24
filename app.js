@@ -159,7 +159,463 @@ app();
 });
 });
 }
-boot();n;nn;n(function() {
+boot();n;n(function() {
+  var chOpen = false, chCid = '', chTmr = null;
+  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
+
+  function getActiveClient() {
+    var sel = Array.from(document.querySelectorAll('select')).find(function(s) {
+      return s.options && s.options.length > 0 && Array.from(s.options).some(function(o) {
+        return o.textContent && o.textContent.indexOf('Все клиенты') !== -1;
+      });
+    });
+    if (sel && sel.value && sel.value !== 'all') {
+      var opt = sel.options[sel.selectedIndex];
+      return { id: sel.value, name: opt ? opt.textContent.trim() : 'выбранного клиента' };
+    }
+    return null;
+  }
+
+  function getHiddenHistory() {
+    try { return JSON.parse(localStorage.getItem('wms_hidden_hist') || '[]'); } catch (e) { return []; }
+  }
+
+  function addHiddenHistory(texts) {
+    var cur = getHiddenHistory();
+    texts.forEach(function(t) { if (t && cur.indexOf(t) === -1) cur.push(t); });
+    if (cur.length > 500) cur = cur.slice(cur.length - 500);
+    localStorage.setItem('wms_hidden_hist', JSON.stringify(cur));
+  }
+
+  function kickIfBlocked() {
+    if (typeof P === 'undefined' || !P || P.role === 'admin') return;
+    if (P.role === 'blocked') {
+      localStorage.removeItem('t'); localStorage.removeItem('r'); localStorage.removeItem('i');
+      alert('⛔ Доступ к личному кабинету приостановлен администратором.');
+      location.reload();
+      return;
+    }
+    q('/rest/v1/profiles?id=eq.' + I + '&select=role', 'GET', null, function(e, d) {
+      if (!e && d && d.length && d[0].role === 'blocked') {
+        localStorage.removeItem('t'); localStorage.removeItem('r'); localStorage.removeItem('i');
+        alert('⛔ Доступ к личному кабинету приостановлен администратором.');
+        location.reload();
+      }
+    });
+  }
+
+  function renderAccessControls() {
+    if (typeof P === 'undefined' || !P || P.role !== 'admin') return;
+    var sideH = Array.from(document.querySelectorAll('h3,h4,div,strong')).find(function(el) {
+      return el.textContent && el.textContent.trim().indexOf('Клиенты склада') === 0;
+    });
+    if (!sideH) return;
+    var box = sideH.parentElement;
+    if (!box || box.dataset.accBusy) return;
+    box.dataset.accBusy = '1';
+
+    q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,email,role', 'GET', null, function(e, list) {
+      delete box.dataset.accBusy;
+      if (e || !list) return;
+      list.forEach(function(cl) {
+        var row = Array.from(box.querySelectorAll('div')).find(function(d) {
+          return d.textContent && d.textContent.indexOf(cl.company_name) !== -1 && d.children.length >= 1 && d.offsetHeight < 75;
+        });
+        if (!row) return;
+        if (cl.email && !row.querySelector('.wms-cl-mail')) {
+          var emTag = mk('div', 'font-size:10.5px;opacity:.7;font-weight:400;width:100%;margin-top:2px;word-break:break-all', '✉️ ' + cl.email);
+          emTag.className = 'wms-cl-mail';
+          row.style.flexWrap = 'wrap';
+          row.appendChild(emTag);
+        }
+        var isRestricted = cl.role === 'blocked';
+        var btn = row.querySelector('.wms-acc-btn');
+        if (!btn) {
+          btn = mk('button', 'border:none;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px');
+          btn.className = 'wms-acc-btn';
+          row.appendChild(btn);
+        }
+        btn.textContent = isRestricted ? '🔓' : '🚫';
+        btn.title = isRestricted ? 'Восстановить доступ клиенту' : 'Приостановить доступ клиенту';
+        btn.style.background = isRestricted ? '#059669' : '#dc2626';
+        btn.style.color = '#fff';
+        btn.onclick = function(ev) {
+          ev.stopPropagation();
+          var nextRole = isRestricted ? 'client' : 'blocked';
+          var msg = isRestricted ? ('Восстановить доступ клиенту «' + cl.company_name + '»?') : ('Приостановить доступ клиенту «' + cl.company_name + '» и завершить его сессию?');
+          if (!confirm(msg)) return;
+          q('/rest/v1/profiles?id=eq.' + cl.id, 'PATCH', { role: nextRole }, function(err) {
+            if (err) alert('Ошибка изменения статуса: ' + err);
+            else renderAccessControls();
+          });
+        };
+      });
+    });
+  }
+
+  function openInviteModal() {
+    if (document.getElementById('inv-modal')) return;
+    var u = 'https://' + ['ff-sklad24', 'ru'].join('.') + '/';
+    var inviteTxt = 'Здравствуйте! Личный кабинет нашего фулфилмента для отслеживания остатков и заявок (вход и регистрация по одной ссылке): ' + u;
+    var msg = encodeURIComponent(inviteTxt);
+    var encU = encodeURIComponent(u);
+
+    var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99999');
+    bg.id = 'inv-modal';
+    var box = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:390px;border:1px solid #475569');
+    box.appendChild(mk('h3', 'margin:0 0 10px', '🔗 Пригласить клиента'));
+    box.appendChild(mk('p', 'margin:0 0 12px;font-size:13px;opacity:.8', 'Единая ссылка для входа и регистрации клиентов:'));
+
+    var inp = mk('input', 'width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#38bdf8;font-size:12.5px;margin-bottom:14px');
+    inp.value = u; inp.readOnly = true; inp.onclick = function() { inp.select(); };
+    box.appendChild(inp);
+
+    var grid = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px');
+    var socials = [
+      ['✈️ Telegram', '#0284c7', 'https://' + ['t', 'me'].join('.') + '/share/url?url=' + encU + '&text=' + encodeURIComponent('Личный кабинет фулфилмента (вход и регистрация):')],
+      ['⚡ MAX', '#6366f1', 'https://' + ['max', 'ru'].join('.') + '/share?url=' + encU + '&text=' + encodeURIComponent('Личный кабинет фулфилмента (вход и регистрация):')],
+      ['💬 WhatsApp', '#16a34a', 'https://' + ['wa', 'me'].join('.') + '/?text=' + msg],
+      ['🌐 ВКонтакте', '#2563eb', 'https://' + ['vk', 'com'].join('.') + '/share.php?url=' + encU]
+    ];
+
+    socials.forEach(function(s) {
+      var a = mk('a', 'display:block;text-align:center;background:' + s[1] + ';color:#fff;padding:10px;border-radius:8px;text-decoration:none;font-weight:600;font-size:13px', s[0]);
+      a.href = s[2]; a.target = '_blank';
+      a.onclick = function() { if (navigator.clipboard) navigator.clipboard.writeText(inviteTxt); };
+      grid.appendChild(a);
+    });
+    box.appendChild(grid);
+
+    var cp = mk('button', 'width:100%;padding:10px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;margin-bottom:8px;font-size:13px', '📋 Скопировать ссылку');
+    cp.onclick = function() {
+      if (navigator.clipboard) navigator.clipboard.writeText(u);
+      else { inp.select(); document.execCommand('copy'); }
+      cp.textContent = '✅ Ссылка скопирована!';
+    };
+
+    var cl = mk('button', 'width:100%;padding:8px;background:transparent;color:#94a3b8;border:none;cursor:pointer;font-size:13px', 'Закрыть');
+    cl.onclick = function() { bg.remove(); };
+    box.append(cp, cl); bg.appendChild(box); document.body.appendChild(bg);
+  }
+
+  function cleanLoginScreen(box) {
+    if (!box || (typeof P !== 'undefined' && P)) return;
+    Array.from(box.querySelectorAll('button')).forEach(function(b) {
+      var txt = (b.textContent || '').trim();
+      var isAllowed = txt === 'Войти' || txt === 'Зарегистрироваться' || txt.indexOf('Вход') !== -1 || txt.indexOf('Регистрация') !== -1;
+      if (!isAllowed) {
+        var wrap = b.parentElement;
+        b.style.display = 'none';
+        if (wrap && wrap !== box && wrap.id !== 'wms-auth-tabs' && !wrap.querySelector('input')) {
+          wrap.style.display = 'none';
+        }
+      }
+    });
+    Array.from(document.querySelectorAll('body > button, body > div > button')).forEach(function(b) {
+      if (!box.contains(b)) b.style.display = 'none';
+    });
+  }
+
+  function enhanceLogin() {
+    var btn = Array.from(document.querySelectorAll('button')).find(function(b) { return b.textContent === 'Войти' || b.textContent === 'Зарегистрироваться'; });
+    if (!btn) return;
+    var box = btn.parentElement;
+    cleanLoginScreen(box);
+    if (document.getElementById('wms-auth-tabs')) return;
+
+    var inps = box.querySelectorAll('input'), emI = inps[0], pwI = inps[1], err = box.lastElementChild;
+    var titleEl = box.querySelector('h2');
+
+    var tabs = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:10px;margin-bottom:14px');
+    tabs.id = 'wms-auth-tabs';
+    var tLog = mk('button', '', '🔑 Вход');
+    var tReg = mk('button', '', '📝 Регистрация');
+    tabs.append(tLog, tReg);
+    titleEl.parentNode.insertBefore(tabs, titleEl.nextSibling);
+
+    var bInp = mk('input', emI.style.cssText + ';display:none'); bInp.placeholder = 'Название бренда / ИП';
+    var nInp = mk('input', emI.style.cssText + ';display:none'); nInp.id = 'u-nm'; nInp.placeholder = 'Ваше имя';
+    nInp.oninput = function() { localStorage.setItem('wms_uname', nInp.value.trim()); };
+    box.insertBefore(bInp, emI);
+    box.insertBefore(nInp, emI);
+
+    var origLogin = btn.onclick;
+    var isReg = false;
+
+    function setMode(regMode) {
+      isReg = regMode;
+      err.textContent = '';
+      tLog.style.cssText = 'padding:8px;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;' + (!regMode ? 'background:#4f46e5!important;color:#fff!important' : 'background:transparent!important;color:#94a3b8!important');
+      tReg.style.cssText = 'padding:8px;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;' + (regMode ? 'background:#059669!important;color:#fff!important' : 'background:transparent!important;color:#94a3b8!important');
+      bInp.style.display = regMode ? 'block' : 'none';
+nInp.style.display = regMode ? 'block' : 'none';
+btn.textContent = regMode ? 'Зарегистрироваться' : 'Войти';
+btn.style.cssText = 'width:100%;padding:12px;color:#fff!important;border:none;border-radius:10px;font-weight:700;cursor:pointer;background:' + (regMode ? '#059669!important' : (((typeof CFG !== 'undefined' && CFG.acc) || '#4f46e5') + '!important'));
+}
+setMode(location.search.indexOf('reg=1') !== -1);
+tLog.onclick = function(e) { e.preventDefault(); setMode(false); };
+tReg.onclick = function(e) { e.preventDefault(); setMode(true); };
+btn.onclick = function() {
+if (!isReg) return origLogin && origLogin();
+var bn = bInp.value.trim(), em = emI.value.trim(), pw = pwI.value;
+if (!bn || !em || pw.length < 6) { err.style.color = 'red'; err.textContent = 'Заполните бренд, email и пароль (6+ симв.)'; return; }
+btn.textContent = 'Создаём...';
+q('/auth/v1/signup', 'POST', { email: em, password: pw }, function(e, d) {
+if (e) {
+if (e.indexOf('already registered') !== -1) {
+setMode(false);
+err.style.color = '#38bdf8';
+err.textContent = 'Этот email уже зарегистрирован! Нажмите кнопку «Войти» ниже.';
+return;
+}
+btn.textContent = 'Зарегистрироваться';
+err.textContent = e;
+return;
+}
+var uid = (d.user && d.user.id) || d.id;
+q('/rest/v1/profiles', 'POST', { id: uid, email: em, company_name: bn, role: 'client' }, function(e2) {
+if (e2) { btn.textContent = 'Зарегистрироваться'; err.textContent = e2; return; }
+if (d.access_token) { T = d.access_token; R = d.refresh_token || ''; I = uid; localStorage.setItem('t', T); localStorage.setItem('r', R); localStorage.setItem('i', I); boot(); }
+else { err.style.color = '#059669'; err.textContent = 'Готово! Переключитесь на «Вход» и войдите.'; setMode(false); }
+});
+});
+};
+}
+function openClearChoiceModal(box, oldBtn, activeCl) {
+if (document.getElementById('wms-clr-choice')) return;
+var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100005;display:flex;align-items:center;justify-content:center;padding:16px');
+bg.id = 'wms-clr-choice';
+var card = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:370px;border:1px solid #475569;box-shadow:0 20px 45px rgba(0,0,0,.55)');
+card.appendChild(mk('h3', 'margin:0 0 8px;font-size:16px', '🗑️ Очистка истории движений'));
+var subTxt = activeCl ? ('Выбран клиент: «' + activeCl.name + '». Где стереть историю?') : 'Выбраны все клиенты склада. Где стереть историю?';
+card.appendChild(mk('p', 'margin:0 0 16px;font-size:13px;opacity:.85;line-height:1.4', subTxt));
+var btnSelf = mk('button', 'width:100%;padding:11px;background:#0284c7;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px;margin-bottom:8px', '👁️ Стереть только у себя');
+btnSelf.onclick = function() {
+var rows = Array.from(box.querySelectorAll('div')).filter(function(d) {
+return d.querySelector('button') && !d.querySelector('button[data-wms-fixed="1"]') && d.offsetHeight > 20 && d.offsetHeight < 120;
+});
+var toHide = [];
+rows.forEach(function(r) {
+var txt = (r.textContent || '').trim();
+if (!activeCl || txt.indexOf(activeCl.name) !== -1) {
+toHide.push(txt);
+r.style.display = 'none';
+}
+});
+addHiddenHistory(toHide);
+bg.remove();
+};
+var btnBoth = mk('button', 'width:100%;padding:11px;background:#dc2626;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px;margin-bottom:8px', '🗑️ Стереть у себя и у клиента');
+btnBoth.onclick = function() {
+bg.remove();
+oldBtn.textContent = 'Очищаем...';
+var targetId = activeCl ? activeCl.id : null;
+var filters = targetId ? ['client_id=eq.' + targetId, 'user_id=eq.' + targetId] : ['id=not.is.null', 'created_at=not.is.null'];
+var origConfirm = window.confirm;
+window.confirm = function() { return true; };
+var rowBtns = Array.from(box.querySelectorAll('button')).filter(function(b) {
+if (b.dataset.wmsFixed || (b.textContent && b.textContent.indexOf('Закрыть') !== -1)) return false;
+if (targetId) {
+var rowEl = b.parentElement;
+return rowEl && rowEl.textContent && rowEl.textContent.indexOf(activeCl.name) !== -1;
+}
+return true;
+});
+rowBtns.forEach(function(rb) { rb.click(); });
+window.confirm = origConfirm;
+['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions', 'wms_history'].forEach(function(tbl) {
+filters.forEach(function(flt) {
+q('/rest/v1/' + tbl + '?' + flt, 'DELETE', null, function() {});
+});
+});
+setTimeout(function() {
+oldBtn.textContent = '🗑️ Очистить всё';
+if (!targetId) {
+Array.from(box.querySelectorAll('div')).forEach(function(d) {
+if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.maxHeight) {
+d.innerHTML = 'История движений очищена';
+}
+});
+} else {
+rowBtns.forEach(function(rb) { if (rb.parentElement) rb.parentElement.remove(); });
+}
+}, 700);
+};
+var btnCancel = mk('button', 'width:100%;padding:8px;background:transparent;color:#94a3b8;border:none;cursor:pointer;font-size:13px', 'Отмена');
+btnCancel.onclick = function() { bg.remove(); };
+card.append(btnSelf, btnBoth, btnCancel);
+bg.appendChild(card);
+document.body.appendChild(bg);
+}
+function fixHistoryClear() {
+if (typeof P === 'undefined' || !P) return;
+var modalH = Array.from(document.querySelectorAll('h2,h3,h4,div,strong,span')).find(function(el) {
+return el.textContent && el.textContent.indexOf('История движений') !== -1 && el.children.length <= 2 && el.offsetHeight > 0 && el.offsetHeight < 55;
+});
+if (!modalH) return;
+var box = modalH.parentElement;
+if (box && box.parentElement && box.parentElement.querySelectorAll('button').length >= 2) box = box.parentElement;
+if (!box) return;
+var hidden = getHiddenHistory();
+if (hidden.length) {
+Array.from(box.querySelectorAll('div')).forEach(function(d) {
+if (d.style.display !== 'none' && d.querySelector('button') && !d.querySelector('button[data-wms-fixed="1"]') && d.offsetHeight > 20 && d.offsetHeight < 120) {
+if (hidden.indexOf((d.textContent || '').trim()) !== -1) d.style.display = 'none';
+}
+});
+}
+var oldBtn = Array.from(box.querySelectorAll('button')).find(function(b) {
+return b.textContent && b.textContent.indexOf('Очистить') !== -1 && !b.dataset.wmsFixed;
+});
+if (oldBtn) {
+var newBtn = oldBtn.cloneNode(true);
+newBtn.dataset.wmsFixed = '1';
+oldBtn.parentNode.replaceChild(newBtn, oldBtn);
+oldBtn = newBtn;
+} else if (!box.querySelector('button[data-wms-fixed="1"]')) {
+oldBtn = mk('button', 'background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;margin-left:10px', '🗑️ Очистить всё');
+oldBtn.dataset.wmsFixed = '1';
+modalH.parentNode.appendChild(oldBtn);
+} else {
+return;
+}
+oldBtn.onclick = function(e) {
+e.preventDefault();
+e.stopImmediatePropagation();
+if (P.role === 'admin') {
+openClearChoiceModal(box, oldBtn, getActiveClient());
+return;
+}
+if (!confirm('Очистить вашу историю движений?')) return;
+oldBtn.textContent = 'Очищаем...';
+['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions', 'wms_history'].forEach(function(tbl) {
+q('/rest/v1/' + tbl + '?client_id=eq.' + I, 'DELETE', null, function() {});
+q('/rest/v1/' + tbl + '?user_id=eq.' + I, 'DELETE', null, function() {});
+});
+setTimeout(function() {
+oldBtn.textContent = '🗑️ Очистить всё';
+Array.from(box.querySelectorAll('div')).forEach(function(d) {
+if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.maxHeight) {
+d.innerHTML = 'История движений очищена';
+}
+});
+}, 700);
+};
+}
+function fillClients(sel) {
+if (!sel) return;
+q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,role', 'GET', null, function(e, d) {
+if (e || !d) return;
+var oldVal = sel.value || chCid;
+sel.innerHTML = '';
+d.forEach(function(cl) {
+var label = (cl.role === 'blocked' ? '🚫 [Ограничен] ' : 'Бренд: ') + cl.company_name;
+sel.add(new Option(label, cl.id));
+});
+if (oldVal && Array.from(sel.options).some(function(o) { return o.value === oldVal; })) sel.value = oldVal;
+chCid = sel.value;
+loadChat();
+});
+}
+function loadChat() {
+if (!chOpen || typeof P === 'undefined' || !P) return;
+var adm = P.role === 'admin', cid = adm ? chCid : I, list = document.getElementById('ch-list');
+if (!list) return;
+if (!cid) { list.innerHTML = 'Сначала создайте клиента, чтобы открыть чат'; return; }
+q('/rest/v1/messages?client_id=eq.' + cid + '&order=created_at.asc&limit=50', 'GET', null, function(e, d) {
+if (e || !d) return;
+list.innerHTML = '';
+if (!d.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;margin-top:40px', 'Сообщений пока нет'));
+d.forEach(function(m) {
+var mine = (adm && m.is_admin) || (!adm && !m.is_admin);
+var row = mk('div', 'margin-bottom:8px;display:flex;flex-direction:column;align-items:' + (mine ? 'flex-end' : 'flex-start'));
+var bbl = mk('div', 'max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;background:' + (mine ? '#4f46e5' : '#64748b33') + ';color:' + (mine ? '#fff' : 'inherit'), m.text);
+var meta = mk('div', 'font-size:10.5px;opacity:.75;margin-top:2px;font-weight:600;display:flex;align-items:center;gap:6px');
+meta.appendChild(mk('span', '', m.sender_name + ' • ' + new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })));
+if (adm) {
+var delM = mk('button', 'background:none;border:none;color:#f87171;cursor:pointer;font-size:11px;padding:0', '🗑️');
+delM.title = 'Удалить это сообщение';
+delM.onclick = function() { if (confirm('Удалить это сообщение?')) q('/rest/v1/messages?id=eq.' + m.id, 'DELETE', null, function() { row.remove(); }); };
+meta.appendChild(delM);
+}
+row.append(bbl, meta); list.appendChild(row);
+});
+list.scrollTop = list.scrollHeight;
+});
+}
+function setup() {
+enhanceLogin();
+if (typeof P === 'undefined' || !P) return;
+if (P.role === 'blocked') { kickIfBlocked(); return; }
+var adm = P.role === 'admin';
+var hs = document.querySelector('body>div:first-child strong');
+var un = localStorage.getItem('wms_uname');
+if (hs && un && hs.textContent.indexOf(un) === -1) hs.textContent += ' (' + un + ')';
+var hd = document.querySelector('body>div:first-child>div');
+if (hd && adm && !document.getElementById('inv-btn')) {
+var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '🔗 Пригласить');
+inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
+}
+if (adm) renderAccessControls();
+fixHistoryClear();
+if (document.getElementById('ch-fab')) return;
+var fab = mk('button', 'position:fixed;right:20px;bottom:20px;z-index:9990;background:#4f46e5;color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.3);cursor:pointer;font-size:13.5px;font-weight:600', '💬 Чат с клиентом');
+fab.id = 'ch-fab'; document.body.appendChild(fab);
+var win = mk('div', 'display:none;position:fixed;right:20px;bottom:74px;width:330px;height:410px;z-index:9990;background:#1e293b;color:#fff;border-radius:16px;box-shadow:0 15px 35px rgba(0,0,0,.35);flex-direction:column;overflow:hidden;border:1px solid #475569');
+var hdW = mk('div', 'padding:12px 14px;background:#4f46e5;color:#fff;font-weight:700;display:flex;justify-content:space-between;align-items:center');
+var hdTitle = mk('span', 'font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', '💬 Чат с клиентом');
+var xBtn = mk('button', 'background:none;border:none;color:#fff;cursor:pointer', '✕');
+hdW.append(hdTitle, xBtn);
+var sb = mk('div', 'padding:6px 10px;border-bottom:1px solid #475569;display:block');
+var list = mk('div', 'flex:1;padding:12px;overflow-y:auto'); list.id = 'ch-list';
+var ft = mk('div', 'padding:8px;border-top:1px solid #475569;display:flex;gap:6px');
+var inp = mk('input', 'flex:1;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff'); inp.placeholder = 'Сообщение...';
+var snd = mk('button', 'padding:8px 12px;background:#4f46e5;color:#fff;border:none;border-radius:8px;cursor:pointer', '➤');
+ft.append(inp, snd); win.append(hdW, sb, list, ft); document.body.appendChild(win);
+var sel = null;
+if (adm) {
+sel = mk('select', 'width:100%;padding:6px;border-radius:8px');
+sel.onchange = function() { chCid = sel.value; loadChat(); };
+sb.appendChild(sel); fillClients(sel);
+} else {
+var admBadge = mk('div', 'padding:6px 10px;border-radius:8px;background:#0f172a;color:#38bdf8;font-size:12.5px;font-weight:600', '👤 Получатель: Мой Фулфилмент (Админ)');
+sb.appendChild(admBadge);
+hdTitle.textContent = '💬 Чат с клиентом • Мой Фулфилмент (Админ)';
+q('/rest/v1/profiles?role=eq.admin&select=company_name&limit=1', 'GET', null, function(e, d) {
+if (!e && d && d.length && d.company_name) {
+admBadge.textContent = '👤 Получатель: ' + d.company_name;
+hdTitle.textContent = '💬 Чат с клиентом • ' + d.company_name;
+}
+});
+}
+fab.onclick = function() {
+chOpen = !chOpen;
+win.style.display = chOpen ? 'flex' : 'none';
+if (chOpen) {
+if (adm) fillClients(sel); else loadChat();
+chTmr = setInterval(loadChat, 4000);
+} else {
+clearInterval(chTmr);
+}
+};
+xBtn.onclick = function() { chOpen = false; win.style.display = 'none'; clearInterval(chTmr); };
+var send = function() {
+var txt = inp.value.trim(), cid = adm ? (sel ? sel.value : chCid) : I;
+if (!txt) return;
+if (!cid) return alert('Не выбран получатель! Сначала создайте клиента в разделе «Новый клиент».');
+inp.value = '';
+var uName = localStorage.getItem('wms_uname');
+q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: uName ? (uName + ' • ' + P.company_name) : P.company_name, is_admin: adm, text: txt }, function(e) {
+if (e) alert('Ошибка отправки сообщения: ' + e); else loadChat();
+});
+};
+snd.onclick = send; inp.onkeydown = function(e) { if (e.key === 'Enter') send(); };
+}
+new MutationObserver(setup).observe(document.body, { childList: true, subtree: true });
+setInterval(setup, 500);
+setInterval(kickIfBlocked, 4000);
+setup();
+})();n;n(function() {
   var T_MAP = {
     light: { name: '☀️ Светлая', bg: '#f1f5f9', card: '#ffffff', txt: '#0f172a', brd: '#e2e8f0' },
     lmesh: { name: '🧊 Светлый неон', bg: 'radial-gradient(circle at 12% 10%, rgba(56,189,248,0.22), transparent 42%), radial-gradient(circle at 88% 85%, rgba(16,185,129,0.18), transparent 45%), #f8fafc', card: 'rgba(255,255,255,0.86)', txt: '#0f172a', brd: '#cbd5e1', glass: true },
