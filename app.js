@@ -165,6 +165,30 @@ boot();
   var chOpen = false, chCid = '', chTmr = null;
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
+  function getActiveClient() {
+    var sel = Array.from(document.querySelectorAll('select')).find(function(s) {
+      return s.options && s.options.length > 0 && Array.from(s.options).some(function(o) {
+        return o.textContent && o.textContent.indexOf('Все клиенты') !== -1;
+      });
+    });
+    if (sel && sel.value && sel.value !== 'all') {
+      var opt = sel.options[sel.selectedIndex];
+      return { id: sel.value, name: opt ? opt.textContent.trim() : 'выбранного клиента' };
+    }
+    return null;
+  }
+
+  function getHiddenHistory() {
+    try { return JSON.parse(localStorage.getItem('wms_hidden_hist') || '[]'); } catch (e) { return []; }
+  }
+
+  function addHiddenHistory(texts) {
+    var cur = getHiddenHistory();
+    texts.forEach(function(t) { if (t && cur.indexOf(t) === -1) cur.push(t); });
+    if (cur.length > 500) cur = cur.slice(cur.length - 500);
+    localStorage.setItem('wms_hidden_hist', JSON.stringify(cur));
+  }
+
   function kickIfBlocked() {
     if (typeof P === 'undefined' || !P || P.role === 'admin') return;
     if (P.role === 'blocked') {
@@ -182,18 +206,18 @@ boot();
     });
   }
 
-  function renderBlockControls() {
+  function renderAccessControls() {
     if (typeof P === 'undefined' || !P || P.role !== 'admin') return;
     var sideH = Array.from(document.querySelectorAll('h3,h4,div,strong')).find(function(el) {
       return el.textContent && el.textContent.trim().indexOf('Клиенты склада') === 0;
     });
     if (!sideH) return;
     var box = sideH.parentElement;
-    if (!box || box.dataset.blkBusy) return;
-    box.dataset.blkBusy = '1';
+    if (!box || box.dataset.accBusy) return;
+    box.dataset.accBusy = '1';
 
     q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,email,role', 'GET', null, function(e, list) {
-      delete box.dataset.blkBusy;
+      delete box.dataset.accBusy;
       if (e || !list) return;
       list.forEach(function(cl) {
         var row = Array.from(box.querySelectorAll('div')).find(function(d) {
@@ -206,25 +230,25 @@ boot();
           row.style.flexWrap = 'wrap';
           row.appendChild(emTag);
         }
-        var isBlk = cl.role === 'blocked';
-        var btn = row.querySelector('.wms-blk-btn');
+        var isRestricted = cl.role === 'blocked';
+        var btn = row.querySelector('.wms-acc-btn');
         if (!btn) {
           btn = mk('button', 'border:none;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px');
-          btn.className = 'wms-blk-btn';
+          btn.className = 'wms-acc-btn';
           row.appendChild(btn);
         }
-        btn.textContent = isBlk ? '🔓' : '🚫';
-        btn.title = isBlk ? 'Разблокировать доступ клиенту' : 'Заблокировать и выкинуть с сайта';
-        btn.style.background = isBlk ? '#059669' : '#dc2626';
+        btn.textContent = isRestricted ? '🔓' : '🚫';
+        btn.title = isRestricted ? 'Восстановить доступ клиенту' : 'Приостановить доступ клиенту';
+        btn.style.background = isRestricted ? '#059669' : '#dc2626';
         btn.style.color = '#fff';
         btn.onclick = function(ev) {
           ev.stopPropagation();
-          var nextRole = isBlk ? 'client' : 'blocked';
-          var msg = isBlk ? ('Разблокировать клиента «' + cl.company_name + '»?') : ('Заблокировать клиента «' + cl.company_name + '» и выкинуть его с сайта?');
+          var nextRole = isRestricted ? 'client' : 'blocked';
+          var msg = isRestricted ? ('Восстановить доступ клиенту «' + cl.company_name + '»?') : ('Приостановить доступ клиенту «' + cl.company_name + '» и завершить его сессию?');
           if (!confirm(msg)) return;
           q('/rest/v1/profiles?id=eq.' + cl.id, 'PATCH', { role: nextRole }, function(err) {
             if (err) alert('Ошибка изменения статуса: ' + err);
-            else renderBlockControls();
+            else renderAccessControls();
           });
         };
       });
@@ -328,22 +352,20 @@ boot();
       bInp.style.display = regMode ? 'block' : 'none';
       nInp.style.display = regMode ? 'block' : 'none';
       btn.textContent = regMode ? 'Зарегистрироваться' : 'Войти';
-      btn.style.cssText = 'width:100%;padding:12px;color:#fff!important;border:none;border-radius:10px;font-weight:700;cursor:pointer;background:' + (regMode ? '#059669!important' : (((typeof CFG !== 'undefined' && CFG.acc) || '#4f46e5') + '!important'));
-    }
-
-    setMode(location.search.indexOf('reg=1') !== -1);
-    tLog.onclick = function(e) { e.preventDefault(); setMode(false); };
-    tReg.onclick = function(e) { e.preventDefault(); setMode(true); };
-
-    btn.onclick = function() {
-      if (!isReg) return origLogin && origLogin();
-      var bn = bInp.value.trim(), em = emI.value.trim(), pw = pwI.value;
-      if (!bn || !em || pw.length < 6) { err.style.color = 'red'; err.textContent = 'Заполните бренд, email и пароль (6+ симв.)'; return; }
-      btn.textContent = 'Создаём...';
-      q('/auth/v1/signup', 'POST', { email: em, password: pw }, function(e, d) {
-        if (e) {
-          if (e.indexOf('already registered') !== -1) {
-            setMode(false);
+btn.style.cssText = 'width:100%;padding:12px;color:#fff!important;border:none;border-radius:10px;font-weight:700;cursor:pointer;background:' + (regMode ? '#059669!important' : (((typeof CFG !== 'undefined' && CFG.acc) || '#4f46e5') + '!important'));
+}
+setMode(location.search.indexOf('reg=1') !== -1);
+tLog.onclick = function(e) { e.preventDefault(); setMode(false); };
+tReg.onclick = function(e) { e.preventDefault(); setMode(true); };
+btn.onclick = function() {
+if (!isReg) return origLogin && origLogin();
+var bn = bInp.value.trim(), em = emI.value.trim(), pw = pwI.value;
+if (!bn || !em || pw.length < 6) { err.style.color = 'red'; err.textContent = 'Заполните бренд, email и пароль (6+ симв.)'; return; }
+btn.textContent = 'Создаём...';
+q('/auth/v1/signup', 'POST', { email: em, password: pw }, function(e, d) {
+if (e) {
+if (e.indexOf('already registered') !== -1) {
+setMode(false);
 err.style.color = '#38bdf8';
 err.textContent = 'Этот email уже зарегистрирован! Нажмите кнопку «Войти» ниже.';
 return;
@@ -361,6 +383,72 @@ else { err.style.color = '#059669'; err.textContent = 'Готово! Перек�
 });
 };
 }
+function openClearChoiceModal(box, oldBtn, activeCl) {
+if (document.getElementById('wms-clr-choice')) return;
+var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100005;display:flex;align-items:center;justify-content:center;padding:16px');
+bg.id = 'wms-clr-choice';
+var card = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:370px;border:1px solid #475569;box-shadow:0 20px 45px rgba(0,0,0,.55)');
+card.appendChild(mk('h3', 'margin:0 0 8px;font-size:16px', '🗑️ Очистка истории движений'));
+var subTxt = activeCl ? ('Выбран клиент: «' + activeCl.name + '». Где стереть историю?') : 'Выбраны все клиенты склада. Где стереть историю?';
+card.appendChild(mk('p', 'margin:0 0 16px;font-size:13px;opacity:.85;line-height:1.4', subTxt));
+var btnSelf = mk('button', 'width:100%;padding:11px;background:#0284c7;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px;margin-bottom:8px', '👁️ Стереть только у себя');
+btnSelf.onclick = function() {
+var rows = Array.from(box.querySelectorAll('div')).filter(function(d) {
+return d.querySelector('button') && !d.querySelector('button[data-wms-fixed="1"]') && d.offsetHeight > 20 && d.offsetHeight < 120;
+});
+var toHide = [];
+rows.forEach(function(r) {
+var txt = (r.textContent || '').trim();
+if (!activeCl || txt.indexOf(activeCl.name) !== -1) {
+toHide.push(txt);
+r.style.display = 'none';
+}
+});
+addHiddenHistory(toHide);
+bg.remove();
+};
+var btnBoth = mk('button', 'width:100%;padding:11px;background:#dc2626;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px;margin-bottom:8px', '🗑️ Стереть у себя и у клиента');
+btnBoth.onclick = function() {
+bg.remove();
+oldBtn.textContent = 'Очищаем...';
+var targetId = activeCl ? activeCl.id : null;
+var filters = targetId ? ['client_id=eq.' + targetId, 'user_id=eq.' + targetId] : ['id=not.is.null', 'created_at=not.is.null'];
+var origConfirm = window.confirm;
+window.confirm = function() { return true; };
+var rowBtns = Array.from(box.querySelectorAll('button')).filter(function(b) {
+if (b.dataset.wmsFixed || (b.textContent && b.textContent.indexOf('Закрыть') !== -1)) return false;
+if (targetId) {
+var rowEl = b.parentElement;
+return rowEl && rowEl.textContent && rowEl.textContent.indexOf(activeCl.name) !== -1;
+}
+return true;
+});
+rowBtns.forEach(function(rb) { rb.click(); });
+window.confirm = origConfirm;
+['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions', 'wms_history'].forEach(function(tbl) {
+filters.forEach(function(flt) {
+q('/rest/v1/' + tbl + '?' + flt, 'DELETE', null, function() {});
+});
+});
+setTimeout(function() {
+oldBtn.textContent = '🗑️ Очистить всё';
+if (!targetId) {
+Array.from(box.querySelectorAll('div')).forEach(function(d) {
+if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.maxHeight) {
+d.innerHTML = 'История движений очищена';
+}
+});
+} else {
+rowBtns.forEach(function(rb) { if (rb.parentElement) rb.parentElement.remove(); });
+}
+}, 700);
+};
+var btnCancel = mk('button', 'width:100%;padding:8px;background:transparent;color:#94a3b8;border:none;cursor:pointer;font-size:13px', 'Отмена');
+btnCancel.onclick = function() { bg.remove(); };
+card.append(btnSelf, btnBoth, btnCancel);
+bg.appendChild(card);
+document.body.appendChild(bg);
+}
 function fixHistoryClear() {
 if (typeof P === 'undefined' || !P) return;
 var modalH = Array.from(document.querySelectorAll('h2,h3,h4,div,strong,span')).find(function(el) {
@@ -370,6 +458,14 @@ if (!modalH) return;
 var box = modalH.parentElement;
 if (box && box.parentElement && box.parentElement.querySelectorAll('button').length >= 2) box = box.parentElement;
 if (!box) return;
+var hidden = getHiddenHistory();
+if (hidden.length) {
+Array.from(box.querySelectorAll('div')).forEach(function(d) {
+if (d.style.display !== 'none' && d.querySelector('button') && !d.querySelector('button[data-wms-fixed="1"]') && d.offsetHeight > 20 && d.offsetHeight < 120) {
+if (hidden.indexOf((d.textContent || '').trim()) !== -1) d.style.display = 'none';
+}
+});
+}
 var oldBtn = Array.from(box.querySelectorAll('button')).find(function(b) {
 return b.textContent && b.textContent.indexOf('Очистить') !== -1 && !b.dataset.wmsFixed;
 });
@@ -388,21 +484,15 @@ return;
 oldBtn.onclick = function(e) {
 e.preventDefault();
 e.stopImmediatePropagation();
-if (!confirm('Очистить всю историю движений?')) return;
+if (P.role === 'admin') {
+openClearChoiceModal(box, oldBtn, getActiveClient());
+return;
+}
+if (!confirm('Очистить вашу историю движений?')) return;
 oldBtn.textContent = 'Очищаем...';
-var origConfirm = window.confirm;
-window.confirm = function() { return true; };
-var rowBtns = Array.from(box.querySelectorAll('button')).filter(function(b) {
-return !b.dataset.wmsFixed && b.textContent && b.textContent.indexOf('Закрыть') === -1;
-});
-rowBtns.forEach(function(rb) { rb.click(); });
-window.confirm = origConfirm;
-var isAdm = P.role === 'admin';
-var filters = isAdm ? ['id=not.is.null', 'created_at=not.is.null'] : ['client_id=eq.' + I, 'user_id=eq.' + I];
 ['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions', 'wms_history'].forEach(function(tbl) {
-filters.forEach(function(flt) {
-q('/rest/v1/' + tbl + '?' + flt, 'DELETE', null, function() {});
-});
+q('/rest/v1/' + tbl + '?client_id=eq.' + I, 'DELETE', null, function() {});
+q('/rest/v1/' + tbl + '?user_id=eq.' + I, 'DELETE', null, function() {});
 });
 setTimeout(function() {
 oldBtn.textContent = '🗑️ Очистить всё';
@@ -421,7 +511,7 @@ if (e || !d) return;
 var oldVal = sel.value || chCid;
 sel.innerHTML = '';
 d.forEach(function(cl) {
-var label = (cl.role === 'blocked' ? '🚫 [БЛОК] ' : 'Бренд: ') + cl.company_name;
+var label = (cl.role === 'blocked' ? '🚫 [Ограничен] ' : 'Бренд: ') + cl.company_name;
 sel.add(new Option(label, cl.id));
 });
 if (oldVal && Array.from(sel.options).some(function(o) { return o.value === oldVal; })) sel.value = oldVal;
@@ -468,7 +558,7 @@ if (hd && adm && !document.getElementById('inv-btn')) {
 var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '🔗 Пригласить');
 inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
 }
-if (adm) renderBlockControls();
+if (adm) renderAccessControls();
 fixHistoryClear();
 if (document.getElementById('ch-fab')) return;
 var fab = mk('button', 'position:fixed;right:20px;bottom:20px;z-index:9990;background:#4f46e5;color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.3);cursor:pointer;font-size:13.5px;font-weight:600', '💬 Чат с клиентом');
