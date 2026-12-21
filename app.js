@@ -1312,7 +1312,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         chatDialog.push({ role: 'user', content: qRaw });
         if (chatDialog.length > 8) chatDialog = chatDialog.slice(-8);
 
-        var proxyUrl = 'https://' + 'fulfillment-site-steel.vercel.app' + '/api/ai';
+        var proxyUrl = 'https://' + 'ai.ff-sklad24.ru' + '/api/ai';
 
         fetch(proxyUrl, {
           method: 'POST',
