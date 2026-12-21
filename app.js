@@ -1725,241 +1725,247 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 ;
 (function() {
   var DEF_PRICE = [
-    { name: 'Приёмка и пересчёт (шт.)', price: 10 },
-    { name: 'Упаковка в пакет + маркировка (шт.)', price: 25 },
-    { name: 'Упаковка в пупырку / стретч (шт.)', price: 35 },
-    { name: 'Коробка 60×40×40 + маркировка (шт.)', price: 80 },
-    { name: 'Хранение (паллетоместо / сутки)', price: 50 }
+    ['Забор груза (короб)', 150],
+    ['Приёмка и пересчёт (шт)', 5],
+    ['Проверка на брак (шт)', 10],
+    ['Упаковка в БОПП-пакет (шт)', 18],
+    ['Маркировка ЧЗ / WB (шт)', 7],
+    ['Сборка и отгрузка короба', 120],
+    ['Хранение (короб / сутки)', 35]
   ];
-  var PRICES = DEF_PRICE.slice();
-  var TX_LIST = [];
 
-  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
-  function fmt(n) { return (n > 0 ? '+' : '') + n.toLocaleString('ru-RU') + ' ₽'; }
+  function getPrices() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('wms_prices') || 'null');
+      return (saved && saved.length) ? saved : DEF_PRICE;
+    } catch (e) { return DEF_PRICE; }
+  }
 
-  function syncBilling(cb) {
-    if (typeof q !== 'function' || typeof P === 'undefined' || !P) return;
-    q('/rest/v1/history?product_info=eq.__PRICE__&order=created_at.desc&limit=1', 'GET', null, function(e, pr) {
-      if (!e && pr && pr.length) {
-        try { PRICES = JSON.parse(pr[0].action); } catch (er) {}
-      }
-      var path = P.role === 'admin'
-        ? '/rest/v1/history?product_info=eq.__BILL__&order=created_at.desc&limit=300'
-        : '/rest/v1/history?client_id=eq.' + I + '&product_info=eq.__BILL__&order=created_at.desc&limit=200';
-      q(path, 'GET', null, function(e2, d) {
-        if (!e2 && d) {
-          TX_LIST = d.map(function(row) {
-            var p = (row.action || '').split('|');
-            return { id: row.id, cid: row.client_id, dt: row.created_at, type: p[0], amount: parseFloat(p[1]) || 0, note: p.slice(2).join('|') };
-          });
-        }
-        updateHeaderBadge();
-        if (cb) cb();
+  function mk(t, css, txt) {
+    var e = document.createElement(t);
+    if (css) e.style.cssText = css;
+    if (txt !== undefined) e.textContent = txt;
+    return e;
+  }
+
+  function openPriceEditor(onSave) {
+    var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px');
+    var box = mk('div', 'background:#1e293b;color:#fff;padding:20px;border-radius:14px;width:100%;max-width:420px;border:1px solid #475569');
+    box.appendChild(mk('h3', 'margin:0 0 12px;font-size:16px', '⚙️ Прайс-лист услуг'));
+
+    var listWrap = mk('div', 'display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto;margin-bottom:14px');
+    var prices = getPrices().map(function(p) { return [p[0], p[1]]; });
+
+    function renderRows() {
+      listWrap.innerHTML = '';
+      prices.forEach(function(item, idx) {
+        var row = mk('div', 'display:flex;gap:6px;align-items:center');
+        var nInp = mk('input', 'flex:1;padding:7px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px');
+        nInp.value = item[0];
+        nInp.oninput = function() { prices[idx][0] = nInp.value; };
+        var pInp = mk('input', 'width:75px;padding:7px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px');
+        pInp.type = 'number'; pInp.value = item[1];
+        pInp.oninput = function() { prices[idx][1] = Number(pInp.value) || 0; };
+        var del = mk('button', 'background:#dc2626;color:#fff;border:none;border-radius:6px;padding:7px 9px;cursor:pointer', '✕');
+        del.onclick = function() { prices.splice(idx, 1); renderRows(); };
+        row.append(nInp, pInp, del);
+        listWrap.appendChild(row);
       });
-    });
-  }
-
-  function getBalance(cid) {
-    return TX_LIST.filter(function(t) { return t.cid === cid; }).reduce(function(s, t) { return s + t.amount; }, 0);
-  }
-
-  function updateHeaderBadge() {
-    var btn = document.getElementById('wms-bill-btn');
-    if (!btn || typeof P === 'undefined' || !P) return;
-    if (P.role === 'admin') {
-      var totalDebt = TX_LIST.reduce(function(s, t) { return s + t.amount; }, 0);
-      btn.textContent = '💰 Биллинг (' + totalDebt.toLocaleString('ru-RU') + ' ₽)';
-    } else {
-      var bal = getBalance(I);
-      btn.textContent = '💰 Баланс: ' + fmt(bal);
-      btn.style.background = bal < 0 ? 'linear-gradient(135deg,#e11d48,#be123c)' : '';
     }
-  }
+    renderRows();
 
-  function openPriceEditor(onSaved) {
-    var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px;z-index:100001');
-    var box = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:460px;max-height:85vh;display:flex;flex-direction:column;border:1px solid #475569');
-    box.appendChild(mk('h3', 'margin:0 0 12px', '📋 Прайс-лист услуг склада'));
+    var addBtn = mk('button', 'width:100%;padding:8px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;margin-bottom:10px;font-size:12.5px', '+ Добавить услугу');
+    addBtn.onclick = function() { prices.push(['Новая услуга', 50]); renderRows(); };
 
-    var list = mk('div', 'overflow-y:auto;flex:1;margin-bottom:10px');
-    var rowsInp = [];
-
-    function addRow(nm, pr) {
-      var r = mk('div', 'display:flex;gap:6px;margin-bottom:6px;align-items:center');
-      var iName = mk('input', 'flex:1;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px');
-      iName.value = nm; iName.placeholder = 'Название услуги';
-      var iPrice = mk('input', 'width:80px;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px;text-align:right');
-      iPrice.type = 'number'; iPrice.value = pr;
-      var del = mk('button', 'background:#be123c;color:#fff;border:none;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:11px', '🗑️');
-      del.onclick = function() { r.remove(); rowsInp = rowsInp.filter(function(x) { return x.r !== r; }); };
-      r.append(iName, iPrice, del);
-      list.appendChild(r);
-      rowsInp.push({ r: r, iName: iName, iPrice: iPrice });
-    }
-
-    PRICES.forEach(function(it) { addRow(it.name, it.price); });
-
-    var addLine = mk('button', 'width:100%;padding:7px;background:#334155;color:#38bdf8;border:1px dashed #475569;border-radius:8px;cursor:pointer;font-size:12px;margin-bottom:10px', '➕ Добавить услугу в прайс');
-    addLine.onclick = function() { addRow('', 0); };
-
-    var sv = mk('button', 'width:100%;padding:10px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px', '💾 Сохранить прайс-лист');
-    sv.onclick = function() {
-      var next = [];
-      rowsInp.forEach(function(x) {
-        var n = x.iName.value.trim();
-        if (n) next.push({ name: n, price: parseFloat(x.iPrice.value) || 0 });
-      });
-      PRICES = next;
-      q('/rest/v1/history', 'POST', { client_id: I, product_info: '__PRICE__', action: JSON.stringify(next) }, function() {
-        bg.remove(); if (onSaved) onSaved();
-      });
+    var saveBtn = mk('button', 'width:100%;padding:10px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px', 'Сохранить прайс');
+    saveBtn.onclick = function() {
+      localStorage.setItem('wms_prices', JSON.stringify(prices));
+      bg.remove();
+      if (onSave) onSave();
     };
+    var clBtn = mk('button', 'width:100%;padding:7px;background:transparent;color:#94a3b8;border:none;cursor:pointer', 'Отмена');
+    clBtn.onclick = function() { bg.remove(); };
 
-    var cl = mk('button', 'width:100%;padding:7px;background:transparent;color:#94a3b8;border:none;cursor:pointer', 'Отмена');
-    cl.onclick = function() { bg.remove(); };
-    box.append(list, addLine, sv, cl); bg.appendChild(box); document.body.appendChild(bg);
+    box.append(listWrap, addBtn, saveBtn, clBtn);
+    bg.appendChild(box);
+    document.body.appendChild(bg);
   }
 
-  function openBilling() {
-    syncBilling(function() {
-      var adm = P.role === 'admin';
-      var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99999');
-      var box = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;border:1px solid #475569');
+  function openBillingModal() {
+    if (document.getElementById('wms-bill-modal') || typeof P === 'undefined' || !P) return;
+    var adm = P.role === 'admin';
+    var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99995;display:flex;align-items:center;justify-content:center;padding:16px');
+    bg.id = 'wms-bill-modal';
+    var box = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:540px;border:1px solid #475569;box-shadow:0 20px 45px rgba(0,0,0,.5)');
 
-      var top = mk('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px');
-      top.appendChild(mk('h3', 'margin:0;font-size:16px', adm ? '💰 Биллинг и взаиморасчёты' : '💰 Баланс и прайс-лист'));
+    var top = mk('div', 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px');
+    top.appendChild(mk('h3', 'margin:0;font-size:17px', '💰 Биллинг и взаиморасчёты'));
+    if (adm) {
+      var prBtn = mk('button', 'background:#0284c7;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600', '⚙️ Прайс-лист');
+      prBtn.onclick = function() { openPriceEditor(fillServiceSelect); };
+      top.appendChild(prBtn);
+    }
+    box.appendChild(top);
 
-      if (adm) {
-        var prB = mk('button', 'background:#0284c7;color:#fff;border:none;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:12px', '📋 Прайс-лист');
-        prB.onclick = function() { bg.remove(); openPriceEditor(openBilling); };
-        top.appendChild(prB);
-      }
-      box.appendChild(top);
+    var balEl = mk('div', 'font-size:14px;font-weight:700;margin-bottom:14px;color:#38bdf8', 'Долг бренда: 0 ₽');
+    box.appendChild(balEl);
 
-      var clients = window.C || [];
-      var cMap = {}; clients.forEach(function(c) { cMap[c.id] = c.company_name; });
+    var clSel = mk('select', 'padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px;width:100%');
+    var srvSel = mk('select', 'flex:1;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
 
-      if (adm) {
-        if (clients.length) {
-          var balStrip = mk('div', 'display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px');
-          clients.forEach(function(c) {
-            var b = getBalance(c.id);
-            var col = b < 0 ? '#f43f5e' : (b > 0 ? '#10b981' : '#94a3b8');
-            var pill = mk('div', 'padding:6px 10px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:12px;white-space:nowrap');
-            pill.innerHTML = '<b>' + c.company_name + ':</b> <span style="color:' + col + ';font-weight:700">' + fmt(b) + '</span>';
-            balStrip.appendChild(pill);
-          });
-          box.appendChild(balStrip);
+    function fillServiceSelect() {
+      srvSel.innerHTML = '';
+      getPrices().forEach(function(item) {
+        srvSel.add(new Option(item[0] + ' — ' + item[1] + ' ₽', item[1]));
+      });
+    }
+    fillServiceSelect();
 
-          var form = mk('div', 'background:#0f172a;padding:12px;border-radius:12px;border:1px solid #334155;margin-bottom:12px');
-          var row1 = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px');
-          var selC = mk('select', 'padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px');
-          clients.forEach(function(c) { selC.add(new Option(c.company_name, c.id)); });
+    var histWrap = mk('div', 'max-height:220px;overflow-y:auto;margin:14px 0;border-top:1px solid #334155;padding-top:10px');
 
-          var selOp = mk('select', 'padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px');
-          selOp.add(new Option('➖ Списать за услугу', 'CHARGE'));
-          selOp.add(new Option('➕ Зачислить оплату', 'PAY'));
-          row1.append(selC, selOp);
+    function loadHistory(cid) {
+      if (!cid) return;
+      histWrap.innerHTML = '<div style="opacity:.6;text-align:center;font-size:12.5px">Загрузка...</div>';
+      q('/rest/v1/billing_ops?client_id=eq.' + cid + '&order=created_at.desc&limit=50', 'GET', null, function(err, rows) {
+        if (err) {
+          histWrap.innerHTML = '<div style="color:#f87171;font-size:12px">Ошибка базы: ' + err + '</div>';
+          return;
+        }
+        histWrap.innerHTML = '';
+        var debt = 0;
+        (rows || []).forEach(function(r) {
+          var amt = Number(r.amount) || 0;
+          debt += (r.op_type === 'pay' ? -amt : amt);
+        });
+        balEl.textContent = 'Долг бренда: ' + debt.toLocaleString('ru-RU') + ' ₽';
+        balEl.style.color = debt > 0 ? '#f87171' : '#34d399';
 
-          var row2 = mk('div', 'display:flex;gap:6px;margin-bottom:6px');
-          var selSrv = mk('select', 'flex:1;padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12px');
-          PRICES.forEach(function(p, idx) { selSrv.add(new Option(p.name + ' — ' + p.price + ' ₽', idx)); });
-          selSrv.add(new Option('Своя сумма / комментарий', 'CUSTOM'));
+        if (!rows || !rows.length) {
+          histWrap.appendChild(mk('div', 'opacity:.6;text-align:center;font-size:12.5px;padding:12px 0', 'Операций по бренду пока нет'));
+          return;
+        }
 
-          var qtyInp = mk('input', 'width:68px;padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px;text-align:center');
-          qtyInp.type = 'number'; qtyInp.value = '1'; qtyInp.min = '1'; qtyInp.title = 'Количество единиц';
-          row2.append(selSrv, qtyInp);
-
-          var row3 = mk('div', 'display:flex;gap:6px');
-          var noteInp = mk('input', 'flex:1;padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px');
-          noteInp.placeholder = 'Комментарий (например: Поставка WB 120 шт.)';
-          var sumInp = mk('input', 'width:95px;padding:8px;border-radius:8px;background:#1e293b;color:#38bdf8;font-weight:700;border:1px solid #475569;font-size:13px;text-align:right');
-          sumInp.type = 'number'; sumInp.placeholder = 'Сумма ₽';
-
-          function recalc() {
-            if (selOp.value === 'PAY') {
-              selSrv.style.display = 'none'; qtyInp.style.display = 'none';
-              noteInp.placeholder = 'Оплата по счёту / перевод';
-              return;
-            }
-            selSrv.style.display = 'block'; qtyInp.style.display = 'block';
-            if (selSrv.value !== 'CUSTOM') {
-              var prObj = PRICES[parseInt(selSrv.value)] || { name: '', price: 0 };
-              var qv = parseInt(qtyInp.value) || 0;
-              sumInp.value = prObj.price * qv;
-              noteInp.value = prObj.name + ' × ' + qv;
-            }
+        rows.forEach(function(r) {
+          var isPay = r.op_type === 'pay';
+          var row = mk('div', 'display:flex;justify-content:space-between;align-items:center;padding:7px 8px;border-bottom:1px solid #33415566;font-size:12.5px');
+          var left = mk('div', '');
+          left.appendChild(mk('div', 'font-weight:600', (isPay ? '✅ Оплата: ' : '🧾 ') + r.title));
+          left.appendChild(mk('div', 'font-size:11px;opacity:.65', new Date(r.created_at).toLocaleString('ru-RU')));
+          var right = mk('div', 'display:flex;align-items:center;gap:8px');
+          right.appendChild(mk('span', 'font-weight:700;color:' + (isPay ? '#34d399' : '#fbbf24'), (isPay ? '-' : '+') + r.amount + ' ₽'));
+          if (adm) {
+            var delB = mk('button', 'background:none;border:none;color:#f87171;cursor:pointer;font-size:12px', '🗑️');
+            delB.onclick = function() {
+              if (!confirm('Удалить запись?')) return;
+              q('/rest/v1/billing_ops?id=eq.' + r.id, 'DELETE', null, function() { loadHistory(cid); });
+            };
+            right.appendChild(delB);
           }
-          selOp.onchange = recalc; selSrv.onchange = recalc; qtyInp.oninput = recalc;
-          recalc();
+          row.append(left, right);
+          histWrap.appendChild(row);
+        });
+      });
+    }
 
-          var addTx = mk('button', 'padding:8px 14px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:12.5px', 'Провести');
-          addTx.onclick = function() {
-            var rawSum = Math.abs(parseFloat(sumInp.value) || 0);
-            if (!rawSum) return alert('Укажите сумму операции!');
-var finalSum = selOp.value === 'CHARGE' ? -rawSum : rawSum;
-var txt = (noteInp.value.trim() || (selOp.value === 'CHARGE' ? 'Услуги склада' : 'Пополнение баланса'));
-q('/rest/v1/history', 'POST', { client_id: selC.value, product_info: 'BILL', action: selOp.value + '|' + finalSum + '|' + txt }, function() {
-bg.remove(); openBilling();
-});
-};
-row3.append(noteInp, sumInp, addTx);
-form.append(row1, row2, row3);
-box.appendChild(form);
-}
+    if (adm) {
+      var formBox = mk('div', 'display:flex;flex-direction:column;gap:8px;background:#0f172a88;padding:12px;border-radius:10px;border:1px solid #334155');
+      var row1 = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:8px');
+      var typeSel = mk('select', 'padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
+      typeSel.add(new Option('➕ Списать за услугу', 'charge'));
+      typeSel.add(new Option('💵 Принять оплату', 'pay'));
+      row1.append(clSel, typeSel);
+
+      var row2 = mk('div', 'display:flex;gap:8px');
+      var qtyInp = mk('input', 'width:70px;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
+      qtyInp.type = 'number'; qtyInp.min = '1'; qtyInp.value = '1';
+      row2.append(srvSel, qtyInp);
+
+      var row3 = mk('div', 'display:flex;gap:8px');
+      var descInp = mk('input', 'flex:1;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
+      var sumInp = mk('input', 'width:90px;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px;font-weight:700');
+      sumInp.type = 'number';
+      var goBtn = mk('button', 'padding:9px 14px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px', 'Провести');
+      row3.append(descInp, sumInp, goBtn);
+
+      function recalc() {
+        var isPay = typeSel.value === 'pay';
+        srvSel.style.display = isPay ? 'none' : 'block';
+        qtyInp.style.display = isPay ? 'none' : 'block';
+        if (isPay) {
+          descInp.value = 'Оплата от клиента';
+          if (!sumInp.value || sumInp.dataset.auto === '1') { sumInp.value = '1000'; sumInp.dataset.auto = '1'; }
+        } else {
+          var optText = srvSel.options[srvSel.selectedIndex] ? srvSel.options[srvSel.selectedIndex].text.split(' — ')[0] : 'Услуга';
+          var qVal = Math.max(1, Number(qtyInp.value) || 1);
+          descInp.value = optText + ' × ' + qVal;
+          sumInp.value = (Number(srvSel.value) || 0) * qVal;
+          sumInp.dataset.auto = '1';
+        }
+      }
+      sumInp.oninput = function() { delete sumInp.dataset.auto; };
+      typeSel.onchange = recalc;
+      srvSel.onchange = recalc;
+      qtyInp.oninput = recalc;
+      recalc();
+
+      goBtn.onclick = function(ev) {
+        ev.preventDefault();
+        var cid = clSel.value;
+        var amt = Number(sumInp.value) || 0;
+        var title = descInp.value.trim() || 'Операция';
+        if (!cid) { alert('Выберите клиента в выпадающем списке!'); return; }
+if (amt <= 0) { alert('Укажите сумму больше 0 ₽!'); return; }
+goBtn.disabled = true;
+goBtn.textContent = '...';
+q('/rest/v1/billing_ops', 'POST', {
+client_id: cid,
+op_type: typeSel.value,
+title: title,
+amount: amt
+}, function(err) {
+goBtn.disabled = false;
+goBtn.textContent = 'Провести';
+if (err) {
+alert('Ошибка сохранения операции: ' + err);
 } else {
-var myBal = getBalance(I);
-var bCard = mk('div', 'padding:12px 14px;border-radius:12px;background:#0f172a;border:1px solid #334155;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center');
-bCard.innerHTML = 'Текущий баланс взаиморасчётов:' + fmt(myBal) + '';
-box.appendChild(bCard);
-var prDet = mk('details', 'margin-bottom:10px;background:#0f172a;padding:8px 12px;border-radius:10px;border:1px solid #334155;font-size:12.5px');
-var sumEl = mk('summary', 'cursor:pointer;font-weight:600;color:#38bdf8', '📋 Посмотреть актуальный прайс-лист склада');
-prDet.appendChild(sumEl);
-PRICES.forEach(function(p) {
-var pRow = mk('div', 'display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #1e293b');
-pRow.append(mk('span', '', p.name), mk('b', '', p.price + ' ₽'));
-prDet.appendChild(pRow);
-});
-box.appendChild(prDet);
+loadHistory(cid);
 }
-var list = mk('div', 'overflow-y:auto;flex:1;font-size:12.5px');
-if (!TX_LIST.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;padding:20px 0', 'Операций по балансу пока нет'));
-TX_LIST.forEach(function(t) {
-var row = mk('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #334155');
-var left = mk('div', 'flex:1');
-var dt = new Date(t.dt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-var brandTag = adm ? ('[' + (cMap[t.cid] || 'Клиент') + '] ') : '';
-left.append(mk('div', 'font-weight:600', brandTag + t.note), mk('div', 'font-size:11px;opacity:.6', dt));
-var right = mk('div', 'display:flex;align-items:center;gap:8px;white-space:nowrap');
-var amtEl = mk('b', 'color:' + (t.amount < 0 ? '#f43f5e' : '#10b981'), fmt(t.amount));
-right.appendChild(amtEl);
-if (adm) {
-var dB = mk('button', 'background:#be123c;color:#fff;border:none;padding:3px 7px;border-radius:6px;cursor:pointer;font-size:11px', '🗑️');
-dB.onclick = function() {
-if (!confirm('Удалить эту финансовую операцию?')) return;
-q('/rest/v1/history?id=eq.' + t.id, 'DELETE', null, function() { bg.remove(); openBilling(); });
+});
 };
-right.appendChild(dB);
-}
-row.append(left, right);
-list.appendChild(row);
+formBox.append(row1, row2, row3);
+box.appendChild(formBox);
+q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name', 'GET', null, function(e, d) {
+if (e || !d || !d.length) return;
+clSel.innerHTML = '';
+d.forEach(function(c) { clSel.add(new Option(c.company_name, c.id)); });
+clSel.onchange = function() { loadHistory(clSel.value); };
+loadHistory(clSel.value);
 });
-var cl = mk('button', 'width:100%;margin-top:12px;padding:9px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer', 'Закрыть');
-cl.onclick = function() { bg.remove(); };
-box.append(list, cl); bg.appendChild(box); document.body.appendChild(bg);
-});
+} else {
+loadHistory(I);
 }
-setInterval(function() {
+box.appendChild(histWrap);
+var clBtn = mk('button', 'width:100%;padding:11px;background:#4f46e5;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px', 'Закрыть');
+clBtn.onclick = function() { bg.remove(); };
+box.appendChild(clBtn);
+bg.appendChild(box);
+document.body.appendChild(bg);
+}
+function injectBillingBtn() {
 if (typeof P === 'undefined' || !P) return;
 var hd = document.querySelector('body>div:first-child>div');
-if (hd && !document.getElementById('wms-bill-btn')) {
-var b = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', P.role === 'admin' ? '💰 Биллинг' : '💰 Баланс');
-b.id = 'wms-bill-btn';
-b.onclick = openBilling;
-hd.insertBefore(b, hd.firstChild);
-syncBilling();
+if (!hd) return;
+Array.from(hd.querySelectorAll('button')).forEach(function(b) {
+if (b.textContent && b.textContent.indexOf('Биллинг') !== -1 && b.id !== 'wms-bill-btn') {
+b.remove();
 }
-}, 600);
-setInterval(syncBilling, 8000);
+});
+if (document.getElementById('wms-bill-btn')) return;
+var btn = mk('button', 'background:#d97706;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '💰 Биллинг');
+btn.id = 'wms-bill-btn';
+btn.onclick = openBillingModal;
+hd.insertBefore(btn, hd.firstChild);
+}
+setInterval(injectBillingBtn, 800);
 })();
 ;
