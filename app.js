@@ -1283,57 +1283,85 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     var bubble = appendAiMsg(listEl, '🧠 Думаю...', false);
     var isAdm = typeof P !== 'undefined' && P && P.role === 'admin';
 
-    tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(prods, prodTable) {
-      tryFetch(['requests', 'orders', 'tasks', 'shipments'], 0, isAdm, function(ords) {
-        var numMatch = qLow.match(/(\d+)/);
-        var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow);
-        var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow);
-        if (isAdm && prodTable && numMatch && (isAdd || isSub)) {
-          var delta = parseInt(numMatch[1], 10);
-          var targetProd = prods.find(function(p) { var nm = String(p.name || p.title || p.sku || '').toLowerCase(); return nm && qLow.indexOf(nm) !== -1; }) || (prods.length === 1 ? prods[0] : null);
-          if (targetProd) {
-            var qtyKey = ('qty' in targetProd) ? 'qty' : (('quantity' in targetProd) ? 'quantity' : (('stock' in targetProd) ? 'stock' : 'count'));
-            var curVal = Number(targetProd[qtyKey]) || 0, nextVal = isAdd ? (curVal + delta) : Math.max(0, curVal - delta);
-            var patchObj = {}; patchObj[qtyKey] = nextVal;
-            q('/rest/v1/' + prodTable + '?id=eq.' + targetProd.id, 'PATCH', patchObj, function(err) {
-              bubble.textContent = err ? ('⚠️ Ошибка: ' + err) : ('✅ Остаток «' + (targetProd.name || 'Товар') + '» обновлён: ' + curVal + ' → ' + nextVal + ' шт.');
-              aiHistoryHtml = listEl.innerHTML;
-            });
-            return;
-          }
-        }
+    var sendMatch = qRaw.match(/^(?:напиши|отправь)\s+клиенту[\s:,-]+(.+)$/i);
+    if (isAdm && sendMatch && sendMatch[1]) {
+      var msgToClient = sendMatch[1].trim();
+      var win = listEl.parentElement;
+      var sel = win && win.querySelector('select');
+      var targetCid = sel && sel.value;
+      var clientName = (sel && sel.options[sel.selectedIndex]) ? sel.options[sel.selectedIndex].textContent : 'Клиенту';
 
-        var itemsSummary = prods.slice(0, 15).map(function(p) {
-          return (p.name || p.title || 'Товар') + ' (' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ' шт.)';
-        }).join(', ') || 'нет товаров';
+      if (!targetCid) {
+        bubble.textContent = '⚠️ Сначала выбери клиента в выпадающем списке обычного чата (нажми «💬 В чат», выбери клиента и вернись в «🤖 ИИ»).';
+        aiHistoryHtml = listEl.innerHTML;
+        return;
+      }
 
-        var sysPrompt = 'Ты живой, умный и дружелюбный ИИ-ассистент WMS-склада фулфилмента (WB/Ozon). Отвечай по-русски естественным человеческим языком. Данные склада: товаров ' + prods.length + ' поз. (' + itemsSummary + '), заявок ' + ords.length + ' шт.';
-
-        chatDialog.push({ role: 'user', content: qRaw });
-        if (chatDialog.length > 8) chatDialog = chatDialog.slice(-8);
-
-        var host = ['ai', 'ff-sklad24', 'ru'].join('.');
-        var proxyUrl = 'https://' + host + '/api/ai';
-
-        fetch(proxyUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog)
-          })
-        }).then(function(r) { return r.json(); }).then(function(d) {
-          var ans = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-          if (!ans) throw new Error((d && d.error && d.error.message) || 'Нет ответа от ИИ');
-          chatDialog.push({ role: 'assistant', content: ans });
-          bubble.textContent = ans.trim();
-          aiHistoryHtml = listEl.innerHTML;
-          listEl.scrollTop = listEl.scrollHeight;
-        }).catch(function(err) {
-          bubble.textContent = '⚠️ Ошибка ИИ: ' + (err.message || err);
-          aiHistoryHtml = listEl.innerHTML;
-        });
+      var uName = localStorage.getItem('wms_uname');
+      var sender = uName ? (uName + ' • ' + P.company_name) : (P.company_name || 'Администратор');
+      q('/rest/v1/messages', 'POST', { client_id: targetCid, sender_name: sender, is_admin: true, text: msgToClient }, function(err) {
+        bubble.textContent = err
+          ? ('⚠️ Не удалось отправить сообщение клиенту: ' + err)
+          : ('✅ Сообщение отправлено в чат (' + clientName + '):\n«' + msgToClient + '»');
+        aiHistoryHtml = listEl.innerHTML;
       });
-    });
+      return;
+    }
+
+    var prodsDone = false, ordsDone = false, prodsData = [], prodTable = null, ordsData = [];
+    function onBothLoaded() {
+      if (!prodsDone || !ordsDone) return;
+      var numMatch = qLow.match(/(\d+)/);
+      var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow);
+      var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow);
+      if (isAdm && prodTable && numMatch && (isAdd || isSub)) {
+        var delta = parseInt(numMatch[1], 10);
+        var targetProd = prodsData.find(function(p) { var nm = String(p.name || p.title || p.sku || '').toLowerCase(); return nm && qLow.indexOf(nm) !== -1; }) || (prodsData.length === 1 ? prodsData[0] : null);
+        if (targetProd) {
+          var qtyKey = ('qty' in targetProd) ? 'qty' : (('quantity' in targetProd) ? 'quantity' : (('stock' in targetProd) ? 'stock' : 'count'));
+          var curVal = Number(targetProd[qtyKey]) || 0, nextVal = isAdd ? (curVal + delta) : Math.max(0, curVal - delta);
+          var patchObj = {}; patchObj[qtyKey] = nextVal;
+          q('/rest/v1/' + prodTable + '?id=eq.' + targetProd.id, 'PATCH', patchObj, function(err) {
+            bubble.textContent = err ? ('⚠️ Ошибка: ' + err) : ('✅ Остаток «' + (targetProd.name || 'Товар') + '» обновлён: ' + curVal + ' → ' + nextVal + ' шт.');
+            aiHistoryHtml = listEl.innerHTML;
+          });
+          return;
+        }
+      }
+
+      var itemsSummary = prodsData.slice(0, 15).map(function(p) {
+        return (p.name || p.title || 'Товар') + ' (' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ' шт.)';
+      }).join(', ') || 'нет товаров';
+
+      var sysPrompt = 'Ты быстрый, живой и дружелюбный ИИ-ассистент WMS-склада фулфилмента (WB/Ozon). Отвечай ТОЛЬКО на русском языке (строго кириллицей, без китайских иероглифов), кратко и по делу (2-3 предложения). Ты умеешь отправлять сообщения клиенту в чат, если пользователь напишет: «Напиши клиенту: [текст]». Данные склада: товаров ' + prodsData.length + ' поз. (' + itemsSummary + '), заявок ' + ordsData.length + ' шт.';
+
+      chatDialog.push({ role: 'user', content: qRaw });
+      if (chatDialog.length > 6) chatDialog = chatDialog.slice(-6);
+
+      var host = ['ai', 'ff-sklad24', 'ru'].join('.');
+      var proxyUrl = 'https://' + host + '/api/ai';
+
+      fetch(proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog)
+        })
+      }).then(function(r) { return r.json(); }).then(function(d) {
+        var ans = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+        if (!ans) throw new Error((d && d.error && d.error.message) || 'Нет ответа от ИИ');
+        chatDialog.push({ role: 'assistant', content: ans });
+        bubble.textContent = ans.trim();
+        aiHistoryHtml = listEl.innerHTML;
+        listEl.scrollTop = listEl.scrollHeight;
+      }).catch(function(err) {
+        bubble.textContent = '⚠️ Ошибка ИИ: ' + (err.message || err);
+        aiHistoryHtml = listEl.innerHTML;
+      });
+    }
+
+    tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(p, tbl) { prodsData = p; prodTable = tbl; prodsDone = true; onBothLoaded(); });
+    tryFetch(['requests', 'orders', 'tasks', 'shipments'], 0, isAdm, function(o) { ordsData = o; ordsDone = true; onBothLoaded(); });
   }
 
   function sendAiMessageFromInput(list, inp) {
@@ -1411,7 +1439,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         bar.style.display = active ? 'none' : 'flex';
         if (sb) sb.style.display = active ? 'block' : 'none';
         list.innerHTML = ''; list.style.display = active ? 'block' : 'flex'; list.style.flexDirection = 'column';
-        if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно.', false);
+        if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно или напишите «Напиши клиенту: ваш текст».', false);
       };
     }
   }
