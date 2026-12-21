@@ -1855,7 +1855,7 @@ setInterval(syncBilling, 8000);
             if (xhr.status >= 200 && xhr.status < 300) resolve(d.publicUrl);
             else reject(new Error('Ошибка Yandex Cloud: ' + xhr.status));
           };
-          xhr.onerror = function() { reject(new Error('Ошибка сети при загрузке')); };
+          xhr.onerror = function() { reject(new Error('Ошибка CORS или сети при загрузке')); };
           xhr.send(file);
         }).catch(reject);
       });
@@ -1876,55 +1876,51 @@ setInterval(syncBilling, 8000);
       });
     }
 
-    function handleFileSelected(file) {
-      if (!file) return;
-      var badge = document.createElement('div');
-      badge.style.cssText = 'position:fixed;bottom:85px;left:50%;transform:translateX(-50%);z-index:999999;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:14px;font-size:13px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.6);white-space:nowrap';
-      badge.textContent = '⏳ Яндекс Облако: 0%';
-      document.body.appendChild(badge);
+    function openYandexPicker() {
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/*,video/*,*/*';
+      inp.onchange = function() {
+        var file = inp.files && inp.files[0];
+        if (!file) return;
+        var badge = document.createElement('div');
+        badge.style.cssText = 'position:fixed;bottom:85px;left:50%;transform:translateX(-50%);z-index:999999;background:#0f172a;color:#38bdf8;border:2px solid #38bdf8;padding:12px 18px;border-radius:14px;font-size:13.5px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.7);white-space:nowrap';
+        badge.textContent = '⏳ Яндекс Облако: 0%';
+        document.body.appendChild(badge);
 
-      uploadToYandex(file, function(pct) {
-        badge.textContent = '⏳ Загрузка (' + Math.max(1, Math.round(file.size / 1048576)) + ' МБ): ' + pct + '%';
-      }).then(function(url) {
-        badge.style.color = '#10b981';
-        badge.style.borderColor = '#10b981';
-        badge.textContent = '✅ Загружено в Яндекс Облако!';
-        setTimeout(function() { badge.remove(); }, 2500);
-        sendMediaMsgToChat(url, file.name, file.type && file.type.indexOf('video') === 0);
-      }).catch(function(err) {
-        badge.style.color = '#ef4444';
-        badge.style.borderColor = '#ef4444';
-        badge.textContent = '⚠️ ' + (err.message || err);
-        setTimeout(function() { badge.remove(); }, 4500);
-      });
+        uploadToYandex(file, function(pct) {
+          badge.textContent = '⏳ Загрузка (' + Math.max(1, Math.round(file.size / 1048576)) + ' МБ): ' + pct + '%';
+        }).then(function(url) {
+          badge.style.color = '#10b981';
+          badge.style.borderColor = '#10b981';
+          badge.textContent = '✅ Загружено в Яндекс Облако!';
+          setTimeout(function() { badge.remove(); }, 2500);
+          sendMediaMsgToChat(url, file.name, file.type && file.type.indexOf('video') === 0);
+        }).catch(function(err) {
+          badge.style.color = '#ef4444';
+          badge.style.borderColor = '#ef4444';
+          badge.textContent = '⚠️ ' + (err.message || err);
+          setTimeout(function() { badge.remove(); }, 5000);
+        });
+      };
+      inp.click();
     }
-
-    var origClick = HTMLInputElement.prototype.click;
-    HTMLInputElement.prototype.click = function() {
-      if (this.type === 'file') {
-        var self = this;
-        self.onchange = function(ev) {
-          if (ev) { ev.stopImmediatePropagation(); ev.preventDefault(); }
-          if (self.files && self.files[0]) handleFileSelected(self.files[0]);
-          self.value = '';
-        };
-      }
-      return origClick.apply(this, arguments);
-    };
-
-    document.addEventListener('change', function(e) {
-      var inp = e.target;
-      if (inp && inp.tagName === 'INPUT' && inp.type === 'file' && inp.files && inp.files[0]) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        handleFileSelected(inp.files[0]);
-        inp.value = '';
-      }
-    }, true);
 
     setInterval(function() {
       var list = document.getElementById('ch-list');
-      if (!list) return;
+      if (!list || !list.parentElement) return;
+      var win = list.parentElement;
+      var ft = win.lastElementChild;
+      if (ft && !document.getElementById('yc-cloud-btn')) {
+        var btn = document.createElement('button');
+        btn.id = 'yc-cloud-btn';
+        btn.title = 'Загрузить фото/видео до 5 ГБ в Яндекс Облако';
+        btn.textContent = '☁️';
+        btn.style.cssText = 'padding:8px 10px;background:#0284c7;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;flex-shrink:0';
+        btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openYandexPicker(); };
+        ft.insertBefore(btn, ft.firstChild);
+      }
+
       Array.from(list.querySelectorAll('div')).forEach(function(el) {
         if (el.children.length > 0 || el.dataset.ycRendered) return;
         var txt = el.textContent || '';
