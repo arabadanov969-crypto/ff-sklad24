@@ -1837,31 +1837,38 @@ setInterval(syncBilling, 8000);
 ;
 (function() {
   try {
+    function isVideoFile(file) {
+      if (!file) return false;
+      if (file.type && file.type.indexOf('video') === 0) return true;
+      return /\.(mp4|mov|webm|avi|mkv|3gp|m4v)$/i.test(file.name || '');
+    }
+
     function uploadToYandex(file, onProgress) {
       return new Promise(function(resolve, reject) {
         var host = ['ai', 'ff-sklad24', 'ru'].join('.');
         fetch('https://' + host + '/api/sign', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fileName: file.name, contentType: file.type || 'application/octet-stream' })
+          body: JSON.stringify({ fileName: file.name, contentType: file.type || 'video/mp4' })
         }).then(function(r) { return r.json(); }).then(function(d) {
-          if (!d || !d.uploadUrl) return reject(new Error('Нет ссылки загрузки'));
+          if (!d || !d.uploadUrl) return reject(new Error('Не получена ссылка от сервера'));
           var xhr = new XMLHttpRequest();
           xhr.open('PUT', d.uploadUrl, true);
+          xhr.timeout = 0;
           xhr.upload.onprogress = function(e) {
             if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
           };
           xhr.onload = function() {
             if (xhr.status >= 200 && xhr.status < 300) resolve(d.publicUrl);
-            else reject(new Error('Ошибка Yandex Cloud: ' + xhr.status));
+            else reject(new Error('Ошибка бакета: ' + xhr.status));
           };
-          xhr.onerror = function() { reject(new Error('Ошибка CORS или сети при загрузке')); };
+          xhr.onerror = function() { reject(new Error('Ошибка сети/CORS при загрузке видео')); };
           xhr.send(file);
         }).catch(reject);
       });
     }
 
-    function sendMediaMsgToChat(url, fileName, isVideo) {
+    function sendMediaMsgToChat(url, fileName, isVid) {
       var list = document.getElementById('ch-list');
       var win = list && list.parentElement;
       var sel = win && win.querySelector('select');
@@ -1870,22 +1877,27 @@ setInterval(syncBilling, 8000);
       if (!cid) return alert('Сначала выберите получателя в чате!');
       var uName = localStorage.getItem('wms_uname');
       var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
-      var text = (isVideo ? '🎬 ' : '🖼️ ') + fileName + '\n' + url;
+      var text = (isVid ? '🎬 ' : '🖼️ ') + fileName + '\n' + url;
       q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: sender, is_admin: adm, text: text }, function(err) {
-        if (err) alert('Ошибка отправки: ' + err);
+        if (err) alert('Ошибка отправки сообщения в чат: ' + err);
       });
     }
 
     function openYandexPicker() {
       var inp = document.createElement('input');
       inp.type = 'file';
-      inp.accept = 'image/*,video/*,*/*';
+      inp.accept = 'video/*,image/*,.mp4,.mov,.avi,.mkv,.webm';
+      inp.style.display = 'none';
+      document.body.appendChild(inp);
+
       inp.onchange = function() {
         var file = inp.files && inp.files[0];
+        inp.remove();
         if (!file) return;
+
         var badge = document.createElement('div');
         badge.style.cssText = 'position:fixed;bottom:85px;left:50%;transform:translateX(-50%);z-index:999999;background:#0f172a;color:#38bdf8;border:2px solid #38bdf8;padding:12px 18px;border-radius:14px;font-size:13.5px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.7);white-space:nowrap';
-        badge.textContent = '⏳ Яндекс Облако: 0%';
+        badge.textContent = '⏳ Подготовка файла (' + Math.max(1, Math.round(file.size / 1048576)) + ' МБ)...';
         document.body.appendChild(badge);
 
         uploadToYandex(file, function(pct) {
@@ -1893,9 +1905,9 @@ setInterval(syncBilling, 8000);
         }).then(function(url) {
           badge.style.color = '#10b981';
           badge.style.borderColor = '#10b981';
-          badge.textContent = '✅ Загружено в Яндекс Облако!';
+          badge.textContent = '✅ Видео/файл загружен!';
           setTimeout(function() { badge.remove(); }, 2500);
-          sendMediaMsgToChat(url, file.name, file.type && file.type.indexOf('video') === 0);
+          sendMediaMsgToChat(url, file.name, isVideoFile(file));
         }).catch(function(err) {
           badge.style.color = '#ef4444';
           badge.style.borderColor = '#ef4444';
@@ -1928,7 +1940,7 @@ setInterval(syncBilling, 8000);
         if (!m) return;
         el.dataset.ycRendered = '1';
         var url = m[1];
-        var isVid = /\.(mp4|mov|webm|avi|mkv)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
+        var isVid = /\.(mp4|mov|webm|avi|mkv|3gp|m4v)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
         el.innerHTML = '';
         if (isVid) {
           var v = document.createElement('video');
