@@ -390,9 +390,16 @@ e.preventDefault();
 e.stopImmediatePropagation();
 if (!confirm('Очистить всю историю движений?')) return;
 oldBtn.textContent = 'Очищаем...';
+var origConfirm = window.confirm;
+window.confirm = function() { return true; };
+var rowBtns = Array.from(box.querySelectorAll('button')).filter(function(b) {
+return !b.dataset.wmsFixed && b.textContent && b.textContent.indexOf('Закрыть') === -1;
+});
+rowBtns.forEach(function(rb) { rb.click(); });
+window.confirm = origConfirm;
 var isAdm = P.role === 'admin';
 var filters = isAdm ? ['id=not.is.null', 'created_at=not.is.null'] : ['client_id=eq.' + I, 'user_id=eq.' + I];
-['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions'].forEach(function(tbl) {
+['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions', 'wms_history'].forEach(function(tbl) {
 filters.forEach(function(flt) {
 q('/rest/v1/' + tbl + '?' + flt, 'DELETE', null, function() {});
 });
@@ -404,7 +411,7 @@ if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.m
 d.innerHTML = 'История движений очищена';
 }
 });
-}, 600);
+}, 700);
 };
 }
 function fillClients(sel) {
