@@ -363,11 +363,12 @@ else { err.style.color = '#059669'; err.textContent = 'Готово! Перек�
 }
 function fixHistoryClear() {
 if (typeof P === 'undefined' || !P) return;
-var modalH = Array.from(document.querySelectorAll('h2,h3,h4,div,strong')).find(function(el) {
-return el.textContent && el.textContent.trim().indexOf('История') === 0 && el.offsetHeight > 0 && el.offsetHeight < 55;
+var modalH = Array.from(document.querySelectorAll('h2,h3,h4,div,strong,span')).find(function(el) {
+return el.textContent && el.textContent.indexOf('История движений') !== -1 && el.children.length <= 2 && el.offsetHeight > 0 && el.offsetHeight < 55;
 });
 if (!modalH) return;
 var box = modalH.parentElement;
+if (box && box.parentElement && box.parentElement.querySelectorAll('button').length >= 2) box = box.parentElement;
 if (!box) return;
 var oldBtn = Array.from(box.querySelectorAll('button')).find(function(b) {
 return b.textContent && b.textContent.indexOf('Очистить') !== -1 && !b.dataset.wmsFixed;
@@ -378,20 +379,20 @@ newBtn.dataset.wmsFixed = '1';
 oldBtn.parentNode.replaceChild(newBtn, oldBtn);
 oldBtn = newBtn;
 } else if (!box.querySelector('button[data-wms-fixed="1"]')) {
-oldBtn = mk('button', 'background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;margin-left:8px', '🗑️ Очистить всё');
+oldBtn = mk('button', 'background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;margin-left:10px', '🗑️ Очистить всё');
 oldBtn.dataset.wmsFixed = '1';
-modalH.appendChild(oldBtn);
+modalH.parentNode.appendChild(oldBtn);
 } else {
 return;
 }
 oldBtn.onclick = function(e) {
 e.preventDefault();
 e.stopImmediatePropagation();
-if (!confirm('Очистить всю историю операций?')) return;
+if (!confirm('Очистить всю историю движений?')) return;
 oldBtn.textContent = 'Очищаем...';
 var isAdm = P.role === 'admin';
 var filters = isAdm ? ['id=not.is.null', 'created_at=not.is.null'] : ['client_id=eq.' + I, 'user_id=eq.' + I];
-['history', 'logs', 'operations', 'actions', 'audit_log'].forEach(function(tbl) {
+['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions'].forEach(function(tbl) {
 filters.forEach(function(flt) {
 q('/rest/v1/' + tbl + '?' + flt, 'DELETE', null, function() {});
 });
@@ -400,7 +401,7 @@ setTimeout(function() {
 oldBtn.textContent = '🗑️ Очистить всё';
 Array.from(box.querySelectorAll('div')).forEach(function(d) {
 if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.maxHeight) {
-d.innerHTML = 'История очищена';
+d.innerHTML = 'История движений очищена';
 }
 });
 }, 600);
