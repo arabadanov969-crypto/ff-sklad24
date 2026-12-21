@@ -159,9 +159,7 @@ app();
 });
 });
 }
-boot();
-;
-(function() {
+boot();n;n(function() {
   var chOpen = false, chCid = '', chTmr = null;
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -620,9 +618,7 @@ new MutationObserver(setup).observe(document.body, { childList: true, subtree: t
 setInterval(setup, 500);
 setInterval(kickIfBlocked, 4000);
 setup();
-})();
-;
-(function() {
+})();n;n(function() {
   var T_MAP = {
     light: { name: '☀️ Светлая', bg: '#f1f5f9', card: '#ffffff', txt: '#0f172a', brd: '#e2e8f0' },
     lmesh: { name: '🧊 Светлый неон', bg: 'radial-gradient(circle at 12% 10%, rgba(56,189,248,0.22), transparent 42%), radial-gradient(circle at 88% 85%, rgba(16,185,129,0.18), transparent 45%), #f8fafc', card: 'rgba(255,255,255,0.86)', txt: '#0f172a', brd: '#cbd5e1', glass: true },
@@ -756,9 +752,7 @@ applyAll();
 new MutationObserver(init).observe(document.body, { childList: true });
 setInterval(init, 500);
 init();
-})();
-;
-(function() {
+})();n;n(function() {
   var LBL_MAP = JSON.parse(localStorage.getItem('wms_prod_lbls') || '{}');
   function saveMap() { localStorage.setItem('wms_prod_lbls', JSON.stringify(LBL_MAP)); }
   function mk(t, s, txt) { var e = document.createElement(t); if (s) e.style.cssText = s; if (txt !== undefined) e.textContent = txt; return e; }
@@ -886,9 +880,7 @@ var tbl = document.querySelector('table'); if (!tbl) return;
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i]);
 }, 600);
 setInterval(syncCloud, 4000); syncCloud();
-})();
-;
-(function() {
+})();n;n(function() {
   var st = document.createElement('style');
   st.textContent =
     '@keyframes wmsMoneyBg{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}' +
@@ -932,9 +924,7 @@ setInterval(syncCloud, 4000); syncCloud();
 
   new MutationObserver(updateBg).observe(document.body, { childList: true });
   updateBg();
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
   function logHist(cid, info, act) { q('/rest/v1/history', 'POST', { client_id: cid, product_info: info, action: act }, function() {}); }
 
@@ -1102,9 +1092,7 @@ if (!tbl || !adm) return;
 var filtered = L.filter(function(p) { return !Q || (p.article + p.name + (p.size || '')).toLowerCase().indexOf(Q.toLowerCase()) !== -1; });
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 }, 600);
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) {
     var e = document.createElement(t);
     if (css) e.style.cssText = css;
@@ -1251,9 +1239,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   }
 
   setInterval(initChatMedia, 400);
-})();
-;
-(function() {
+})();n;n(function() {
   var aiHistoryHtml = '', chatDialog = [];
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -1374,37 +1360,6 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     runWarehouseAI(txt, list);
   }
 
-  document.addEventListener('click', function(e) {
-    var list = document.getElementById('ch-list');
-    if (!list || list.dataset.aiMode !== '1') return;
-    var btn = e.target && e.target.closest('button');
-    if (!btn) return;
-    var win = list.parentElement;
-    var ft = win && win.lastElementChild;
-    if (ft && ft.contains(btn)) {
-      var inp = ft.querySelector('input');
-      if (inp && inp.value.trim()) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        sendAiMessageFromInput(list, inp);
-      }
-    }
-  }, true);
-
-  document.addEventListener('keydown', function(e) {
-    if (e.key !== 'Enter') return;
-    var list = document.getElementById('ch-list');
-    if (!list || list.dataset.aiMode !== '1') return;
-    var win = list.parentElement;
-    var ft = win && win.lastElementChild;
-    var inp = ft && ft.querySelector('input');
-    if (inp && document.activeElement === inp && inp.value.trim()) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      sendAiMessageFromInput(list, inp);
-    }
-  }, true);
-
   function initAiBot() {
     var list = document.getElementById('ch-list');
     if (!list || !list.parentElement) return;
@@ -1442,11 +1397,45 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно или напишите «Напиши клиенту: ваш текст».', false);
       };
     }
-  }
-  setInterval(initAiBot, 300);
-})();
-;
-(function() {
+
+    var inp = win.querySelector('input[placeholder*="Сообщение"], input[type="text"], input:not([type])');
+    if (inp) {
+      var footer = inp.parentElement;
+      var btns = footer ? Array.from(footer.querySelectorAll('button')) : [];
+      var sendBtn = btns[btns.length - 1];
+
+      if (sendBtn && !sendBtn.dataset.aiDirect) {
+        sendBtn.dataset.aiDirect = '1';
+        sendBtn.addEventListener('pointerdown', function(e) {
+          if (list.dataset.aiMode === '1' && inp.value.trim()) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            sendAiMessageFromInput(list, inp);
+          }
+        }, true);
+        sendBtn.addEventListener('click', function(e) {
+          if (list.dataset.aiMode === '1') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (inp.value.trim()) sendAiMessageFromInput(list, inp);
+          }
+        }, true);
+      }
+
+      if (!inp.dataset.aiDirectKey) {
+        inp.dataset.aiDirectKey = '1';
+        inp.addEventListener('keydown', function(e) {
+if (e.key === 'Enter' && list.dataset.aiMode === '1') {
+e.preventDefault();
+e.stopImmediatePropagation();
+if (inp.value.trim()) sendAiMessageFromInput(list, inp);
+}
+}, true);
+}
+}
+}
+setInterval(initAiBot, 300);
+})();n;n(function() {
   var selBrand = '', lastHash = '';
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -1593,9 +1582,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(init, 700);
   setInterval(syncClients, 5000);
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openNotes() {
@@ -1681,9 +1668,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(init, 600);
   init();
-})();
-;
-(function() {
+})();n;n(function() {
   var st = document.createElement('style');
   st.textContent =
     'body>div:first-child{position:sticky!important;top:0!important;z-index:990!important;background:rgba(2,6,23,0.84)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;border-bottom:1px solid rgba(255,255,255,0.12)!important;box-shadow:0 4px 20px rgba(0,0,0,0.25)!important}' +
@@ -1804,9 +1789,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   setInterval(updateUI, 450);
   setInterval(syncOrders, 5000);
   syncOrders();
-})();
-;
-(function() {
+})();n;n(function() {
   var lastMsgId = '', lastOrdCount = -1;
 
   function beep() {
@@ -1877,9 +1860,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(checkUpdates, 5000);
   setTimeout(checkUpdates, 1500);
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openImport() {
@@ -1942,9 +1923,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
       searchInp.parentNode.insertBefore(ib, searchInp.nextSibling);
     }
   }, 500);
-})();
-;
-(function() {
+})();n;n(function() {
   var DEF_PRICE = [
     ['Забор груза (короб)', 150],
     ['Приёмка и пересчёт (шт)', 5],
@@ -2188,5 +2167,4 @@ btn.onclick = openBillingModal;
 hd.insertBefore(btn, hd.firstChild);
 }
 setInterval(injectBillingBtn, 800);
-})();
-;
+})();n;n
