@@ -1247,6 +1247,8 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 })();
 ;
 (function() {
+  var aiHistoryHtml = '';
+
   function mk(t, css, txt) {
     var e = document.createElement(t);
     if (css) e.style.cssText = css;
@@ -1263,12 +1265,20 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     });
   }
 
+  function appendAiMsg(listEl, text, isUser) {
+    var row = mk('div', isUser
+      ? 'margin:6px 0;padding:8px 11px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto;white-space:pre-wrap'
+      : 'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:12.5px;line-height:1.45;white-space:pre-wrap;align-self:flex-start;max-width:92%');
+    row.textContent = text;
+    listEl.appendChild(row);
+    listEl.scrollTop = listEl.scrollHeight;
+    aiHistoryHtml = listEl.innerHTML;
+    return row;
+  }
+
   function runWarehouseAI(queryText, listEl) {
     var qLow = (queryText || '').toLowerCase();
-    var bubble = mk('div', 'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:12.5px;line-height:1.45;white-space:pre-wrap', '🧠 Анализирую данные склада...');
-    listEl.appendChild(bubble);
-    listEl.scrollTop = listEl.scrollHeight;
-
+    var bubble = appendAiMsg(listEl, '🧠 Анализирую данные склада...', false);
     var isAdm = typeof P !== 'undefined' && P && P.role === 'admin';
 
     tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(prods) {
@@ -1312,6 +1322,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         }
 
         bubble.textContent = reply;
+        aiHistoryHtml = listEl.innerHTML;
         listEl.scrollTop = listEl.scrollHeight;
       });
     });
@@ -1326,10 +1337,17 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     var ft = win.lastElementChild;
     if (!hdW || !ft) return;
 
+    // Защищаем историю ИИ от перезаписи таймером обычного чата
+    if (list.dataset.aiMode === '1' && aiHistoryHtml && list.innerHTML.indexOf('Нейросеть склада') === -1) {
+      list.style.display = 'flex';
+      list.style.flexDirection = 'column';
+      list.innerHTML = aiHistoryHtml;
+      list.scrollTop = list.scrollHeight;
+    }
+
     if (!document.getElementById('ai-mode-toggle')) {
       var aiBtn = mk('button', 'background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px', '🤖 ИИ');
       aiBtn.id = 'ai-mode-toggle';
-      aiBtn.title = 'Переключить чат в режим помощника склада';
       var xBtn = hdW.lastElementChild;
       hdW.insertBefore(aiBtn, xBtn);
 
@@ -1347,8 +1365,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         chip.onclick = function(e) {
           e.preventDefault();
           e.stopPropagation();
-          var uRow = mk('div', 'margin:6px 0;padding:8px 11px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto', pr[1]);
-          list.appendChild(uRow);
+          list.style.display = 'flex';
+          list.style.flexDirection = 'column';
+          appendAiMsg(list, pr[1], true);
           runWarehouseAI(pr[1], list);
         };
         bar.appendChild(chip);
@@ -1367,6 +1386,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
           aiBtn.textContent = '🤖 ИИ';
           bar.style.display = 'none';
           if (sb) sb.style.display = 'block';
+          list.style.display = 'block';
           list.innerHTML = '';
         } else {
           list.dataset.aiMode = '1';
@@ -1378,7 +1398,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
           list.innerHTML = '';
           list.style.display = 'flex';
           list.style.flexDirection = 'column';
-          list.appendChild(mk('div', 'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#38bdf8;font-size:12.5px', '🧠 Нейросеть склада подключена! Нажмите быструю кнопку снизу или напишите ваш вопрос по остаткам и заявкам.'));
+          appendAiMsg(list, '🧠 Нейросеть склада подключена! Нажмите быструю кнопку снизу или напишите ваш вопрос по остаткам и заявкам.', false);
         }
       };
     }
@@ -1387,27 +1407,38 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     var snd = Array.from(ft.querySelectorAll('button')).pop();
     if (inp && snd && !snd.dataset.aiWired) {
       snd.dataset.aiWired = '1';
-      var sendToAi = function(e) {
-        if (list.dataset.aiMode !== '1') return;
-        var txt = inp.value.trim();
-        if (!txt) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        inp.value = '';
-        list.style.display = 'flex';
-        list.style.flexDirection = 'column';
-        var uRow = mk('div', 'margin:6px 0;padding:8px 11px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto', txt);
-        list.appendChild(uRow);
-        runWarehouseAI(txt, list);
+      var origClick = snd.onclick;
+      var origKey = inp.onkeydown;
+
+      snd.onclick = function(e) {
+        if (list.dataset.aiMode === '1') {
+          e.preventDefault();
+          e.stopPropagation();
+          var txt = inp.value.trim();
+          if (!txt) return;
+          inp.value = '';
+          list.style.display = 'flex';
+          list.style.flexDirection = 'column';
+          appendAiMsg(list, txt, true);
+          runWarehouseAI(txt, list);
+          return;
+        }
+        if (origClick) origClick.call(snd, e);
       };
-      snd.addEventListener('click', sendToAi, true);
-      inp.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') sendToAi(e);
-      }, true);
+
+      inp.onkeydown = function(e) {
+        if (e.key === 'Enter' && list.dataset.aiMode === '1') {
+          e.preventDefault();
+          e.stopPropagation();
+          snd.click();
+          return;
+        }
+        if (origKey) origKey.call(inp, e);
+      };
     }
   }
 
-  setInterval(initAiBot, 500);
+  setInterval(initAiBot, 300);
 })();
 ;
 (function() {
