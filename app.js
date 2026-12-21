@@ -1264,10 +1264,11 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   }
 
   function tryFetch(tables, idx, isAdm, cb) {
-    if (idx >= tables.length) return cb([]);
-    var url = isAdm ? ('/rest/v1/' + tables[idx] + '?select=*') : ('/rest/v1/' + tables[idx] + '?client_id=eq.' + I + '&select=*');
+    if (idx >= tables.length) return cb([], null);
+    var tbl = tables[idx];
+    var url = isAdm ? ('/rest/v1/' + tbl + '?select=*') : ('/rest/v1/' + tbl + '?client_id=eq.' + I + '&select=*');
     q(url, 'GET', null, function(err, data) {
-      if (!err && Array.isArray(data)) return cb(data);
+      if (!err && Array.isArray(data)) return cb(data, tbl);
       tryFetch(tables, idx + 1, isAdm, cb);
     });
   }
@@ -1284,11 +1285,12 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   }
 
   function runWarehouseAI(queryText, listEl) {
-    var qLow = (queryText || '').toLowerCase();
-    var bubble = appendAiMsg(listEl, '🧠 Анализирую данные склада...', false);
+    var qRaw = (queryText || '').trim();
+    var qLow = qRaw.toLowerCase();
+    var bubble = appendAiMsg(listEl, '🧠 Обрабатываю запрос...', false);
     var isAdm = typeof P !== 'undefined' && P && P.role === 'admin';
 
-    tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(prods) {
+    tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(prods, prodTable) {
       tryFetch(['requests', 'orders', 'tasks', 'shipments'], 0, isAdm, function(ords) {
         var totalSku = prods.length;
         var totalQty = prods.reduce(function(s, p) {
@@ -1302,8 +1304,44 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
           return st !== 'done' && st !== 'completed' && st !== 'выполнено' && st !== 'отгружено';
         });
 
+        // Команда изменения остатка (например: "прибавь 50 к gfynthf" или "спиши 10 шт gfynthf")
+        var numMatch = qLow.match(/(\d+)/);
+        var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow);
+        var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow);
+
+        if (isAdm && prodTable && numMatch && (isAdd || isSub)) {
+          var delta = parseInt(numMatch[1], 10);
+          var targetProd = prods.find(function(p) {
+            var nm = String(p.name || p.title || p.sku || '').toLowerCase();
+            return nm && qLow.indexOf(nm) !== -1;
+          }) || (prods.length === 1 ? prods[0] : null);
+
+          if (targetProd) {
+            var qtyKey = ('qty' in targetProd) ? 'qty' : (('quantity' in targetProd) ? 'quantity' : (('stock' in targetProd) ? 'stock' : 'count'));
+            var curVal = Number(targetProd[qtyKey]) || 0;
+            var nextVal = isAdd ? (curVal + delta) : Math.max(0, curVal - delta);
+            var patchObj = {};
+            patchObj[qtyKey] = nextVal;
+
+            q('/rest/v1/' + prodTable + '?id=eq.' + targetProd.id, 'PATCH', patchObj, function(err) {
+              if (err) {
+                bubble.textContent = '⚠️ Не удалось обновить остаток: ' + err;
+              } else {
+                var pName = targetProd.name || targetProd.title || targetProd.sku || 'Товар';
+                bubble.textContent = '✅ Готово! Остаток товара «' + pName + '» обновлён:\n' + curVal + ' шт. → ' + nextVal + ' шт. (' + (isAdd ? '+' : '-') + delta + ' шт.).\nОбновите таблицу, чтобы увидеть изменение.';
+              }
+              aiHistoryHtml = listEl.innerHTML;
+            });
+            return;
+          }
+        }
+
         var reply = '';
-        if (qLow.indexOf('написать') !== -1 || qLow.indexOf('сообщен') !== -1 || qLow.indexOf('клиент') !== -1) {
+        if (/^(привет|здравствуй|хай|добрый|ку|салют|hello|hi)/i.test(qLow)) {
+          reply = '👋 Привет! Я ИИ-помощник вашего склада.\n\nСейчас на складе: ' + totalSku + ' поз. (' + totalQty + ' ед.), активных заявок: ' + activeOrds.length + '.\n\nЧем помочь? Могу сделать разбор остатков, проверить заявки, составить сообщение клиенту или изменить количество товара (например: «прибавь 20 к названию товара»).';
+        } else if (qLow.indexOf('кто ты') !== -1 || qLow.indexOf('что умеешь') !== -1 || qLow.indexOf('помощ') !== -1) {
+          reply = '🤖 Я встроенный ассистент WMS-склада.\n\nЯ умею:\n• Анализировать остатки и находить заканчивающиеся товары\n• Показывать сводку по активным заявкам\n• Готовить тексты сообщений для клиентов\n• Прибавлять и списывать остатки (напишите: «прибавь 50 к [товар]» или «спиши 10 [товар]»)';
+        } else if (qLow.indexOf('написать') !== -1 || qLow.indexOf('сообщен') !== -1 || qLow.indexOf('клиент') !== -1) {
           reply = '✉️ Черновик сообщения клиенту:\n\n«Здравствуйте! По вашему бренду на складе сейчас числится ' + totalSku + ' поз. (всего ' + totalQty + ' ед. товара). Активных заявок в работе: ' + activeOrds.length + ' шт. Подскажите, планируете ли новую поставку или отгрузку на маркетплейс на этой неделе?»';
         } else if (qLow.indexOf('заявк') !== -1) {
           reply = '📦 Сводка по заявкам:\n• Всего заявок в базе: ' + ords.length + '\n• В работе (активных): ' + activeOrds.length + '\n' +
@@ -1344,7 +1382,6 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     var ft = win.lastElementChild;
     if (!hdW || !ft) return;
 
-    // Защищаем историю ИИ от перезаписи таймером обычного чата
     if (list.dataset.aiMode === '1' && aiHistoryHtml && list.innerHTML.indexOf('Нейросеть склада') === -1) {
       list.style.display = 'flex';
       list.style.flexDirection = 'column';
@@ -1405,7 +1442,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
           list.innerHTML = '';
           list.style.display = 'flex';
           list.style.flexDirection = 'column';
-          appendAiMsg(list, '🧠 Нейросеть склада подключена! Нажмите быструю кнопку снизу или напишите ваш вопрос по остаткам и заявкам.', false);
+          appendAiMsg(list, '🧠 Нейросеть склада подключена! Напишите «привет», задайте вопрос или нажмите быструю кнопку снизу.', false);
         }
       };
     }
@@ -1414,38 +1451,35 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     var snd = Array.from(ft.querySelectorAll('button')).pop();
     if (inp && snd && !snd.dataset.aiWired) {
       snd.dataset.aiWired = '1';
-      var origClick = snd.onclick;
-      var origKey = inp.onkeydown;
-
-      snd.onclick = function(e) {
-        if (list.dataset.aiMode === '1') {
-          e.preventDefault();
-          e.stopPropagation();
-          var txt = inp.value.trim();
-          if (!txt) return;
-          inp.value = '';
-          list.style.display = 'flex';
-          list.style.flexDirection = 'column';
-          appendAiMsg(list, txt, true);
-          runWarehouseAI(txt, list);
-          return;
-        }
-        if (origClick) origClick.call(snd, e);
-      };
-
-      inp.onkeydown = function(e) {
-        if (e.key === 'Enter' && list.dataset.aiMode === '1') {
-          e.preventDefault();
-          e.stopPropagation();
-          snd.click();
-          return;
-        }
-        if (origKey) origKey.call(inp, e);
-      };
-    }
-  }
-
-  setInterval(initAiBot, 300);
+var origClick = snd.onclick;
+var origKey = inp.onkeydown;
+snd.onclick = function(e) {
+if (list.dataset.aiMode === '1') {
+e.preventDefault();
+e.stopPropagation();
+var txt = inp.value.trim();
+if (!txt) return;
+inp.value = '';
+list.style.display = 'flex';
+list.style.flexDirection = 'column';
+appendAiMsg(list, txt, true);
+runWarehouseAI(txt, list);
+return;
+}
+if (origClick) origClick.call(snd, e);
+};
+inp.onkeydown = function(e) {
+if (e.key === 'Enter' && list.dataset.aiMode === '1') {
+e.preventDefault();
+e.stopPropagation();
+snd.click();
+return;
+}
+if (origKey) origKey.call(inp, e);
+};
+}
+}
+setInterval(initAiBot, 300);
 })();
 ;
 (function() {
