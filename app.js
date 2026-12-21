@@ -1293,19 +1293,15 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
       var sel = win && win.querySelector('select');
       var targetCid = sel && sel.value;
       var clientName = (sel && sel.options[sel.selectedIndex]) ? sel.options[sel.selectedIndex].textContent : 'Клиенту';
-
       if (!targetCid) {
         bubble.textContent = '⚠️ Сначала выбери клиента в выпадающем списке обычного чата (нажми «💬 В чат», выбери клиента и вернись в «🤖 ИИ»).';
         aiHistoryHtml = listEl.innerHTML;
         return;
       }
-
       var uName = localStorage.getItem('wms_uname');
       var sender = uName ? (uName + ' • ' + P.company_name) : (P.company_name || 'Администратор');
       q('/rest/v1/messages', 'POST', { client_id: targetCid, sender_name: sender, is_admin: true, text: msgToClient }, function(err) {
-        bubble.textContent = err
-          ? ('⚠️ Не удалось отправить сообщение клиенту: ' + err)
-          : ('✅ Сообщение отправлено в чат (' + clientName + '):\n«' + msgToClient + '»');
+        bubble.textContent = err ? ('⚠️ Не удалось отправить: ' + err) : ('✅ Отправлено в чат (' + clientName + '):\n«' + msgToClient + '»');
         aiHistoryHtml = listEl.innerHTML;
       });
       return;
@@ -1314,18 +1310,29 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     var prodsDone = false, ordsDone = false, prodsData = [], prodTable = null, ordsData = [];
     function onBothLoaded() {
       if (!prodsDone || !ordsDone) return;
-      var numMatch = qLow.match(/(\d+)/);
-      var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow);
-      var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow);
-      if (isAdm && prodTable && numMatch && (isAdd || isSub)) {
-        var delta = parseInt(numMatch[1], 10);
-        var targetProd = prodsData.find(function(p) { var nm = String(p.name || p.title || p.sku || '').toLowerCase(); return nm && qLow.indexOf(nm) !== -1; }) || (prodsData.length === 1 ? prodsData[0] : null);
+
+      var nums = qLow.match(/\d+/g);
+      var isSet = /(измен|постав|сделай|установ|обнов)/i.test(qLow) && nums && nums.length >= 1;
+      var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow) && nums;
+      var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow) && nums;
+
+      if (isAdm && prodTable && (isSet || isAdd || isSub)) {
+        var targetProd = prodsData.find(function(p) {
+          var nm = String(p.name || p.title || p.sku || '').toLowerCase();
+          return nm && (qLow.indexOf(nm) !== -1 || nm.indexOf(qLow.replace(/[^а-яa-z0-9]/gi, '').slice(0, 5)) !== -1);
+        }) || (prodsData.length === 1 ? prodsData[0] : null);
+
         if (targetProd) {
           var qtyKey = ('qty' in targetProd) ? 'qty' : (('quantity' in targetProd) ? 'quantity' : (('stock' in targetProd) ? 'stock' : 'count'));
-          var curVal = Number(targetProd[qtyKey]) || 0, nextVal = isAdd ? (curVal + delta) : Math.max(0, curVal - delta);
+          var curVal = Number(targetProd[qtyKey]) || 0;
+          var nextVal = curVal;
+          if (isSet) nextVal = parseInt(nums[nums.length - 1], 10);
+          else if (isAdd) nextVal = curVal + parseInt(nums[0], 10);
+          else if (isSub) nextVal = Math.max(0, curVal - parseInt(nums[0], 10));
+
           var patchObj = {}; patchObj[qtyKey] = nextVal;
           q('/rest/v1/' + prodTable + '?id=eq.' + targetProd.id, 'PATCH', patchObj, function(err) {
-            bubble.textContent = err ? ('⚠️ Ошибка: ' + err) : ('✅ Остаток «' + (targetProd.name || 'Товар') + '» обновлён: ' + curVal + ' → ' + nextVal + ' шт.');
+            bubble.textContent = err ? ('⚠️ Ошибка: ' + err) : ('✅ Остаток «' + (targetProd.name || 'Товар') + '» изменён: ' + curVal + ' → ' + nextVal + ' шт.');
             aiHistoryHtml = listEl.innerHTML;
           });
           return;
@@ -1336,7 +1343,7 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         return (p.name || p.title || 'Товар') + ' (' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ' шт.)';
       }).join(', ') || 'нет товаров';
 
-      var sysPrompt = 'Ты быстрый, живой и дружелюбный ИИ-ассистент WMS-склада фулфилмента (WB/Ozon). Отвечай ТОЛЬКО на русском языке (строго кириллицей, без китайских иероглифов), кратко и по делу (2-3 предложения). Ты умеешь отправлять сообщения клиенту в чат, если пользователь напишет: «Напиши клиенту: [текст]». Данные склада: товаров ' + prodsData.length + ' поз. (' + itemsSummary + '), заявок ' + ordsData.length + ' шт.';
+      var sysPrompt = 'Ты быстрый ИИ-ассистент WMS-склада (WB/Ozon). Отвечай ТОЛЬКО на русском языке (кириллицей, без иероглифов), кратко (2-3 предложения). Ты умеешь менять остатки (если написать: «Измени остаток [товар] на [число]») и писать клиентам («Напиши клиенту: [текст]»). Склад: товаров ' + prodsData.length + ' поз. (' + itemsSummary + '), заявок ' + ordsData.length + ' шт.';
 
       chatDialog.push({ role: 'user', content: qRaw });
       if (chatDialog.length > 6) chatDialog = chatDialog.slice(-6);
@@ -1344,13 +1351,18 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
       var host = ['ai', 'ff-sklad24', 'ru'].join('.');
       var proxyUrl = 'https://' + host + '/api/ai';
 
+      var ctrl = new AbortController();
+      var timer = setTimeout(function() { ctrl.abort(); }, 8000);
+
       fetch(proxyUrl, {
         method: 'POST',
+        signal: ctrl.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog)
-        })
-      }).then(function(r) { return r.json(); }).then(function(d) {
+        body: JSON.stringify({ messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog) })
+      }).then(function(r) {
+        clearTimeout(timer);
+        return r.json();
+      }).then(function(d) {
         var ans = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
         if (!ans) throw new Error((d && d.error && d.error.message) || 'Нет ответа от ИИ');
         chatDialog.push({ role: 'assistant', content: ans });
@@ -1358,7 +1370,10 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         aiHistoryHtml = listEl.innerHTML;
         listEl.scrollTop = listEl.scrollHeight;
       }).catch(function(err) {
-        bubble.textContent = '⚠️ Ошибка ИИ: ' + (err.message || err);
+        clearTimeout(timer);
+        bubble.textContent = err.name === 'AbortError'
+          ? '⚠️ Нейросеть долго думает (таймаут 8 сек), отправь сообщение ещё раз.'
+          : ('⚠️ Ошибка ИИ: ' + (err.message || err));
         aiHistoryHtml = listEl.innerHTML;
       });
     }
@@ -1377,6 +1392,34 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     runWarehouseAI(txt, list);
   }
   window.wmsSendAi = sendAiMessageFromInput;
+
+  window.addEventListener('click', function(e) {
+    var list = document.getElementById('ch-list');
+    if (!list || list.dataset.aiMode !== '1') return;
+    var win = list.parentElement;
+    if (!win || !win.contains(e.target)) return;
+    var btn = e.target.closest('button');
+    if (!btn || btn.id === 'ai-mode-toggle' || btn.closest('#ai-chips-bar') || btn.textContent === '✕') return;
+    var inp = win.querySelector('input');
+    if (inp && inp.value.trim()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendAiMessageFromInput(list, inp);
+    }
+  }, true);
+
+  window.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter') return;
+    var list = document.getElementById('ch-list');
+    if (!list || list.dataset.aiMode !== '1') return;
+    var win = list.parentElement;
+    var inp = win && win.querySelector('input');
+    if (inp && (document.activeElement === inp || inp.value.trim())) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendAiMessageFromInput(list, inp);
+    }
+  }, true);
 
   function initAiBot() {
     var list = document.getElementById('ch-list');
@@ -1406,18 +1449,17 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         e.preventDefault(); e.stopPropagation();
         var active = list.dataset.aiMode === '1';
         list.dataset.aiMode = active ? '0' : '1';
-        aiBtn.style.background = active ? '#0f172a' : '#059669';
-        aiBtn.style.color = active ? '#38bdf8' : '#fff';
-        aiBtn.textContent = active ? '🤖 ИИ' : '💬 В чат';
-        bar.style.display = active ? 'none' : 'flex';
-        if (sb) sb.style.display = active ? 'block' : 'none';
-        list.innerHTML = ''; list.style.display = active ? 'block' : 'flex'; list.style.flexDirection = 'column';
-        if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно или напишите «Напиши клиенту: ваш текст».', false);
-      };
-    }
-  }
-
-  setInterval(initAiBot, 300);
+aiBtn.style.background = active ? '#0f172a' : '#059669';
+aiBtn.style.color = active ? '#38bdf8' : '#fff';
+aiBtn.textContent = active ? '🤖 ИИ' : '💬 В чат';
+bar.style.display = active ? 'none' : 'flex';
+if (sb) sb.style.display = active ? 'block' : 'none';
+list.innerHTML = ''; list.style.display = active ? 'block' : 'flex'; list.style.flexDirection = 'column';
+if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно, меняйте остатки («Измени остаток на 100») или пишите клиенту («Напиши клиенту: текст»).', false);
+};
+}
+}
+setInterval(initAiBot, 300);
 })();
 ;
 (function() {
