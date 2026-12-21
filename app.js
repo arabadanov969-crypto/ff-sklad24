@@ -210,10 +210,24 @@ boot();
     box.append(cp, cl); bg.appendChild(box); document.body.appendChild(bg);
   }
 
+  function cleanLoginCard(box) {
+    if (!box) return;
+    Array.from(box.children).forEach(function(el) {
+      if (el.id === 'wms-auth-tabs') return;
+      if (el.tagName === 'DIV' && el.querySelector('button') && !el.querySelector('input')) {
+        el.remove();
+      }
+    });
+  }
+
   function enhanceLogin() {
     var btn = Array.from(document.querySelectorAll('button')).find(function(b) { return b.textContent === 'Войти' || b.textContent === 'Зарегистрироваться'; });
-    if (!btn || document.getElementById('wms-auth-tabs')) return;
-    var box = btn.parentElement, inps = box.querySelectorAll('input'), emI = inps[0], pwI = inps[1], err = box.lastElementChild;
+    if (!btn) return;
+    var box = btn.parentElement;
+    cleanLoginCard(box);
+    if (document.getElementById('wms-auth-tabs')) return;
+
+    var inps = box.querySelectorAll('input'), emI = inps[0], pwI = inps[1], err = box.lastElementChild;
     var titleEl = box.querySelector('h2');
 
     var tabs = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:10px;margin-bottom:14px');
@@ -315,10 +329,9 @@ boot();
     var hd = document.querySelector('body>div:first-child>div');
     if (hd && adm && !document.getElementById('inv-btn')) {
       var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '🔗 Пригласить');
-      inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
-    }
-
-    if (document.getElementById('ch-fab')) return;
+inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
+}
+if (document.getElementById('ch-fab')) return;
 var fab = mk('button', 'position:fixed;right:20px;bottom:20px;z-index:9990;background:#4f46e5;color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.3);cursor:pointer;font-size:13.5px;font-weight:600', '💬 Чат с клиентом');
 fab.id = 'ch-fab'; document.body.appendChild(fab);
 var win = mk('div', 'display:none;position:fixed;right:20px;bottom:74px;width:330px;height:410px;z-index:9990;background:#1e293b;color:#fff;border-radius:16px;box-shadow:0 15px 35px rgba(0,0,0,.35);flex-direction:column;overflow:hidden;border:1px solid #475569');
