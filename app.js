@@ -165,6 +165,66 @@ boot();
   var chOpen = false, chCid = '', chTmr = null;
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
+  function kickIfBlocked() {
+    if (typeof P === 'undefined' || !P || P.role === 'admin') return;
+    if (P.role === 'blocked') {
+      localStorage.removeItem('t'); localStorage.removeItem('r'); localStorage.removeItem('i');
+      alert('⛔ Доступ к личному кабинету приостановлен администратором.');
+      location.reload();
+      return;
+    }
+    q('/rest/v1/profiles?id=eq.' + I + '&select=role', 'GET', null, function(e, d) {
+      if (!e && d && d.length && d[0].role === 'blocked') {
+        localStorage.removeItem('t'); localStorage.removeItem('r'); localStorage.removeItem('i');
+        alert('⛔ Доступ к личному кабинету приостановлен администратором.');
+        location.reload();
+      }
+    });
+  }
+
+  function renderBlockControls() {
+    if (typeof P === 'undefined' || !P || P.role !== 'admin') return;
+    var sideH = Array.from(document.querySelectorAll('h3,h4,div,strong')).find(function(el) {
+      return el.textContent && el.textContent.trim().indexOf('Клиенты склада') === 0;
+    });
+    if (!sideH) return;
+    var box = sideH.parentElement;
+    if (!box || box.dataset.blkBusy) return;
+    box.dataset.blkBusy = '1';
+
+    q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,role', 'GET', null, function(e, list) {
+      delete box.dataset.blkBusy;
+      if (e || !list) return;
+      list.forEach(function(cl) {
+        var row = Array.from(box.querySelectorAll('div')).find(function(d) {
+          return d.textContent && d.textContent.indexOf(cl.company_name) !== -1 && d.children.length >= 1 && d.offsetHeight < 55;
+        });
+        if (!row) return;
+        var isBlk = cl.role === 'blocked';
+        var btn = row.querySelector('.wms-blk-btn');
+        if (!btn) {
+          btn = mk('button', 'border:none;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px');
+          btn.className = 'wms-blk-btn';
+          row.appendChild(btn);
+        }
+        btn.textContent = isBlk ? '🔓' : '🚫';
+        btn.title = isBlk ? 'Разблокировать доступ клиенту' : 'Заблокировать и выкинуть с сайта';
+        btn.style.background = isBlk ? '#059669' : '#dc2626';
+        btn.style.color = '#fff';
+        btn.onclick = function(ev) {
+          ev.stopPropagation();
+          var nextRole = isBlk ? 'client' : 'blocked';
+          var msg = isBlk ? ('Разблокировать клиента «' + cl.company_name + '»?') : ('Заблокировать клиента «' + cl.company_name + '» и выкинуть его с сайта?');
+          if (!confirm(msg)) return;
+          q('/rest/v1/profiles?id=eq.' + cl.id, 'PATCH', { role: nextRole }, function(err) {
+            if (err) alert('Ошибка изменения статуса: ' + err);
+            else renderBlockControls();
+          });
+        };
+      });
+    });
+  }
+
   function openInviteModal() {
     if (document.getElementById('inv-modal')) return;
     var u = 'https://' + 'ff-sklad24' + '.ru/';
@@ -280,57 +340,59 @@ boot();
 
   function fillClients(sel) {
     if (!sel) return;
-    q('/rest/v1/profiles?role=eq.client&select=id,company_name', 'GET', null, function(e, d) {
+    q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,role', 'GET', null, function(e, d) {
       if (e || !d) return;
       var oldVal = sel.value || chCid;
       sel.innerHTML = '';
-      d.forEach(function(cl) { sel.add(new Option('Бренд: ' + cl.company_name, cl.id)); });
-      if (oldVal && Array.from(sel.options).some(function(o) { return o.value === oldVal; })) sel.value = oldVal;
-      chCid = sel.value;
-      loadChat();
-    });
-  }
-
-  function loadChat() {
-    if (!chOpen || typeof P === 'undefined' || !P) return;
-    var adm = P.role === 'admin', cid = adm ? chCid : I, list = document.getElementById('ch-list');
-    if (!list) return;
-    if (!cid) { list.innerHTML = '<div style="opacity:.6;text-align:center;margin-top:40px">Сначала создайте клиента, чтобы открыть чат</div>'; return; }
-    q('/rest/v1/messages?client_id=eq.' + cid + '&order=created_at.asc&limit=50', 'GET', null, function(e, d) {
-      if (e || !d) return;
-      list.innerHTML = '';
-      if (!d.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;margin-top:40px', 'Сообщений пока нет'));
-      d.forEach(function(m) {
-        var mine = (adm && m.is_admin) || (!adm && !m.is_admin);
-        var row = mk('div', 'margin-bottom:8px;display:flex;flex-direction:column;align-items:' + (mine ? 'flex-end' : 'flex-start'));
-        var bbl = mk('div', 'max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;background:' + (mine ? '#4f46e5' : '#64748b33') + ';color:' + (mine ? '#fff' : 'inherit'), m.text);
-        var meta = mk('div', 'font-size:10.5px;opacity:.75;margin-top:2px;font-weight:600;display:flex;align-items:center;gap:6px');
-        meta.appendChild(mk('span', '', m.sender_name + ' • ' + new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })));
-        if (adm) {
-          var delM = mk('button', 'background:none;border:none;color:#f87171;cursor:pointer;font-size:11px;padding:0', '🗑️');
-          delM.title = 'Удалить это сообщение';
-          delM.onclick = function() { if (confirm('Удалить это сообщение?')) q('/rest/v1/messages?id=eq.' + m.id, 'DELETE', null, function() { row.remove(); }); };
-          meta.appendChild(delM);
-        }
-        row.append(bbl, meta); list.appendChild(row);
-      });
-      list.scrollTop = list.scrollHeight;
-    });
-  }
-
-  function setup() {
-    enhanceLogin();
-    if (typeof P === 'undefined' || !P) return;
-    var adm = P.role === 'admin';
-    var hs = document.querySelector('body>div:first-child strong');
-    var un = localStorage.getItem('wms_uname');
-    if (hs && un && hs.textContent.indexOf(un) === -1) hs.textContent += ' (' + un + ')';
-
-    var hd = document.querySelector('body>div:first-child>div');
-    if (hd && adm && !document.getElementById('inv-btn')) {
-      var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '🔗 Пригласить');
+d.forEach(function(cl) {
+var label = (cl.role === 'blocked' ? '🚫 [БЛОК] ' : 'Бренд: ') + cl.company_name;
+sel.add(new Option(label, cl.id));
+});
+if (oldVal && Array.from(sel.options).some(function(o) { return o.value === oldVal; })) sel.value = oldVal;
+chCid = sel.value;
+loadChat();
+});
+}
+function loadChat() {
+if (!chOpen || typeof P === 'undefined' || !P) return;
+var adm = P.role === 'admin', cid = adm ? chCid : I, list = document.getElementById('ch-list');
+if (!list) return;
+if (!cid) { list.innerHTML = 'Сначала создайте клиента, чтобы открыть чат'; return; }
+q('/rest/v1/messages?client_id=eq.' + cid + '&order=created_at.asc&limit=50', 'GET', null, function(e, d) {
+if (e || !d) return;
+list.innerHTML = '';
+if (!d.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;margin-top:40px', 'Сообщений пока нет'));
+d.forEach(function(m) {
+var mine = (adm && m.is_admin) || (!adm && !m.is_admin);
+var row = mk('div', 'margin-bottom:8px;display:flex;flex-direction:column;align-items:' + (mine ? 'flex-end' : 'flex-start'));
+var bbl = mk('div', 'max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;background:' + (mine ? '#4f46e5' : '#64748b33') + ';color:' + (mine ? '#fff' : 'inherit'), m.text);
+var meta = mk('div', 'font-size:10.5px;opacity:.75;margin-top:2px;font-weight:600;display:flex;align-items:center;gap:6px');
+meta.appendChild(mk('span', '', m.sender_name + ' • ' + new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })));
+if (adm) {
+var delM = mk('button', 'background:none;border:none;color:#f87171;cursor:pointer;font-size:11px;padding:0', '🗑️');
+delM.title = 'Удалить это сообщение';
+delM.onclick = function() { if (confirm('Удалить это сообщение?')) q('/rest/v1/messages?id=eq.' + m.id, 'DELETE', null, function() { row.remove(); }); };
+meta.appendChild(delM);
+}
+row.append(bbl, meta); list.appendChild(row);
+});
+list.scrollTop = list.scrollHeight;
+});
+}
+function setup() {
+enhanceLogin();
+if (typeof P === 'undefined' || !P) return;
+if (P.role === 'blocked') { kickIfBlocked(); return; }
+var adm = P.role === 'admin';
+var hs = document.querySelector('body>div:first-child strong');
+var un = localStorage.getItem('wms_uname');
+if (hs && un && hs.textContent.indexOf(un) === -1) hs.textContent += ' (' + un + ')';
+var hd = document.querySelector('body>div:first-child>div');
+if (hd && adm && !document.getElementById('inv-btn')) {
+var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '🔗 Пригласить');
 inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
 }
+if (adm) renderBlockControls();
 if (document.getElementById('ch-fab')) return;
 var fab = mk('button', 'position:fixed;right:20px;bottom:20px;z-index:9990;background:#4f46e5;color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.3);cursor:pointer;font-size:13.5px;font-weight:600', '💬 Чат с клиентом');
 fab.id = 'ch-fab'; document.body.appendChild(fab);
@@ -381,7 +443,8 @@ if (e) alert('Ошибка отправки сообщения: ' + e); else loa
 snd.onclick = send; inp.onkeydown = function(e) { if (e.key === 'Enter') send(); };
 }
 new MutationObserver(setup).observe(document.body, { childList: true });
-setInterval(setup, 800);
+setInterval(setup, 1000);
+setInterval(kickIfBlocked, 4000);
 setup();
 })();
 ;
