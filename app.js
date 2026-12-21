@@ -1918,7 +1918,7 @@ setInterval(syncBilling, 8000);
       inp.click();
     }
 
-    var manualPos = null, isTouching = false;
+    var lastCount = -1, lastClient = '';
 
     setInterval(function() {
       var list = document.getElementById('ch-list');
@@ -1926,20 +1926,23 @@ setInterval(syncBilling, 8000);
       var win = list.parentElement;
       var ft = win.lastElementChild;
 
-      if (!list.dataset.ycTouch) {
-        list.dataset.ycTouch = '1';
-        var markUser = function() { isTouching = true; };
-        var saveUser = function() {
-          if (!isTouching) return;
-          isTouching = false;
-          var dist = list.scrollHeight - list.scrollTop - list.clientHeight;
-          manualPos = (dist > 80) ? list.scrollTop : null;
-        };
-        list.addEventListener('wheel', function() { isTouching = true; setTimeout(saveUser, 150); }, { passive: true });
-        list.addEventListener('touchstart', markUser, { passive: true });
-        list.addEventListener('touchend', saveUser, { passive: true });
-        list.addEventListener('mousedown', markUser);
-        window.addEventListener('mouseup', saveUser);
+      if (!list.dataset.ycLock) {
+        list.dataset.ycLock = '1';
+        var desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+        if (desc && desc.set) {
+          Object.defineProperty(list, 'innerHTML', {
+            get: function() { return desc.get.call(this); },
+            set: function(val) {
+              var anyPlaying = Array.from(this.querySelectorAll('video')).some(function(v) { return !v.paused && !v.ended; });
+              if (anyPlaying || document.fullscreenElement) return;
+              if (val === '' && this.querySelector('video, img') && this.children.length > 0) {
+                this.dataset.pendingClear = '1';
+                return;
+              }
+              desc.set.call(this, val);
+            }
+          });
+        }
       }
 
       if (ft && !document.getElementById('yc-cloud-btn')) {
@@ -1952,14 +1955,21 @@ setInterval(syncBilling, 8000);
         ft.insertBefore(btn, ft.firstChild);
       }
 
-      var updated = false;
+      var sel = win.querySelector('select');
+      var curClient = sel ? sel.value : 'self';
+      if (curClient !== lastClient) {
+        lastClient = curClient;
+        lastCount = -1;
+      }
+
+      var hasNew = false;
       Array.from(list.querySelectorAll('div')).forEach(function(el) {
         if (el.children.length > 0 || el.dataset.ycRendered) return;
         var txt = el.textContent || '';
         var m = txt.match(/(https:\/\/storage\.yandexcloud\.net\/[^\s]+)/);
         if (!m) return;
         el.dataset.ycRendered = '1';
-        updated = true;
+        hasNew = true;
         var url = m[1];
         var isVid = /\.(mp4|mov|webm|avi|mkv|3gp|m4v)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
         el.innerHTML = '';
@@ -1969,12 +1979,12 @@ setInterval(syncBilling, 8000);
           v.controls = true;
           v.preload = 'metadata';
           v.playsInline = true;
-          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;height:170px;background:#000;display:block';
+          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;height:180px;background:#000;display:block';
           el.appendChild(v);
         } else {
           var img = document.createElement('img');
           img.src = url;
-          img.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;cursor:pointer;display:block;min-height:80px';
+          img.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;cursor:pointer;display:block';
           img.onclick = function() { window.open(url, '_blank'); };
           el.appendChild(img);
         }
@@ -1986,13 +1996,11 @@ setInterval(syncBilling, 8000);
         el.appendChild(lnk);
       });
 
-      if (!isTouching) {
-        if (manualPos !== null) {
-          if (Math.abs(list.scrollTop - manualPos) > 10) list.scrollTop = manualPos;
-        } else if (updated || list.scrollTop === 0) {
-          list.scrollTop = list.scrollHeight;
-        }
+      var cnt = list.children.length;
+      if (hasNew || cnt !== lastCount) {
+        lastCount = cnt;
+        list.scrollTop = list.scrollHeight;
       }
-    }, 250);
+    }, 300);
   } catch (err) {}
 })();
