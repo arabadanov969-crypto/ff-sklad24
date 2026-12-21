@@ -364,34 +364,47 @@ else { err.style.color = '#059669'; err.textContent = 'Готово! Перек�
 function fixHistoryClear() {
 if (typeof P === 'undefined' || !P) return;
 var modalH = Array.from(document.querySelectorAll('h2,h3,h4,div,strong')).find(function(el) {
-return el.textContent && el.textContent.trim().indexOf('История') === 0 && el.offsetHeight > 0 && el.offsetHeight < 50;
+return el.textContent && el.textContent.trim().indexOf('История') === 0 && el.offsetHeight > 0 && el.offsetHeight < 55;
 });
 if (!modalH) return;
 var box = modalH.parentElement;
 if (!box) return;
-var clrBtn = Array.from(box.querySelectorAll('button')).find(function(b) {
-return b.textContent && b.textContent.indexOf('Очистить') !== -1;
+var oldBtn = Array.from(box.querySelectorAll('button')).find(function(b) {
+return b.textContent && b.textContent.indexOf('Очистить') !== -1 && !b.dataset.wmsFixed;
 });
-if (!clrBtn) {
-clrBtn = mk('button', 'background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;margin-left:8px', '🗑️ Очистить всё');
-modalH.appendChild(clrBtn);
+if (oldBtn) {
+var newBtn = oldBtn.cloneNode(true);
+newBtn.dataset.wmsFixed = '1';
+oldBtn.parentNode.replaceChild(newBtn, oldBtn);
+oldBtn = newBtn;
+} else if (!box.querySelector('button[data-wms-fixed="1"]')) {
+oldBtn = mk('button', 'background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;margin-left:8px', '🗑️ Очистить всё');
+oldBtn.dataset.wmsFixed = '1';
+modalH.appendChild(oldBtn);
+} else {
+return;
 }
-if (!clrBtn.dataset.wmsFixed) {
-clrBtn.dataset.wmsFixed = '1';
-clrBtn.onclick = function(e) {
+oldBtn.onclick = function(e) {
 e.preventDefault();
-e.stopPropagation();
+e.stopImmediatePropagation();
 if (!confirm('Очистить всю историю операций?')) return;
-var filter = (P.role !== 'admin') ? ('client_id=eq.' + I) : 'id=not.is.null';
-['history', 'logs', 'operations'].forEach(function(tbl) {
-q('/rest/v1/' + tbl + '?' + filter, 'DELETE', null, function() {});
+oldBtn.textContent = 'Очищаем...';
+var isAdm = P.role === 'admin';
+var filters = isAdm ? ['id=not.is.null', 'created_at=not.is.null'] : ['client_id=eq.' + I, 'user_id=eq.' + I];
+['history', 'logs', 'operations', 'actions', 'audit_log'].forEach(function(tbl) {
+filters.forEach(function(flt) {
+q('/rest/v1/' + tbl + '?' + flt, 'DELETE', null, function() {});
+});
 });
 setTimeout(function() {
-var list = box.querySelector('div[style*="overflow"]');
-if (list) list.innerHTML = 'История очищена';
-}, 400);
-};
+oldBtn.textContent = '🗑️ Очистить всё';
+Array.from(box.querySelectorAll('div')).forEach(function(d) {
+if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.maxHeight) {
+d.innerHTML = 'История очищена';
 }
+});
+}, 600);
+};
 }
 function fillClients(sel) {
 if (!sel) return;
