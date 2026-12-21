@@ -159,7 +159,9 @@ app();
 });
 });
 }
-boot();n;n(function() {
+boot();
+;
+(function() {
   var chOpen = false, chCid = '', chTmr = null;
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -368,7 +370,9 @@ snd.onclick = send; inp.onkeydown = function(e) { if (e.key === 'Enter') send();
 new MutationObserver(setup).observe(document.body, { childList: true });
 setInterval(setup, 800);
 setup();
-})();n;n(function() {
+})();
+;
+(function() {
   var T_MAP = {
     light: { name: '☀️ Светлая', bg: '#f1f5f9', card: '#ffffff', txt: '#0f172a', brd: '#e2e8f0' },
     lmesh: { name: '🧊 Светлый неон', bg: 'radial-gradient(circle at 12% 10%, rgba(56,189,248,0.22), transparent 42%), radial-gradient(circle at 88% 85%, rgba(16,185,129,0.18), transparent 45%), #f8fafc', card: 'rgba(255,255,255,0.86)', txt: '#0f172a', brd: '#cbd5e1', glass: true },
@@ -502,7 +506,9 @@ applyAll();
 new MutationObserver(init).observe(document.body, { childList: true });
 setInterval(init, 500);
 init();
-})();n;n(function() {
+})();
+;
+(function() {
   var LBL_MAP = JSON.parse(localStorage.getItem('wms_prod_lbls') || '{}');
   function saveMap() { localStorage.setItem('wms_prod_lbls', JSON.stringify(LBL_MAP)); }
   function mk(t, s, txt) { var e = document.createElement(t); if (s) e.style.cssText = s; if (txt !== undefined) e.textContent = txt; return e; }
@@ -630,7 +636,9 @@ var tbl = document.querySelector('table'); if (!tbl) return;
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i]);
 }, 600);
 setInterval(syncCloud, 4000); syncCloud();
-})();n;n(function() {
+})();
+;
+(function() {
   var st = document.createElement('style');
   st.textContent =
     '@keyframes wmsMoneyBg{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}' +
@@ -674,7 +682,9 @@ setInterval(syncCloud, 4000); syncCloud();
 
   new MutationObserver(updateBg).observe(document.body, { childList: true });
   updateBg();
-})();n;n(function() {
+})();
+;
+(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
   function logHist(cid, info, act) { q('/rest/v1/history', 'POST', { client_id: cid, product_info: info, action: act }, function() {}); }
 
@@ -842,7 +852,9 @@ if (!tbl || !adm) return;
 var filtered = L.filter(function(p) { return !Q || (p.article + p.name + (p.size || '')).toLowerCase().indexOf(Q.toLowerCase()) !== -1; });
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 }, 600);
-})();n;n(function() {
+})();
+;
+(function() {
   function mk(t, css, txt) {
     var e = document.createElement(t);
     if (css) e.style.cssText = css;
@@ -989,7 +1001,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   }
 
   setInterval(initChatMedia, 400);
-})();n;n(function() {
+})();
+;
+(function() {
   var selBrand = '', lastHash = '';
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -1136,7 +1150,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(init, 700);
   setInterval(syncClients, 5000);
-})();n;n(function() {
+})();
+;
+(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openNotes() {
@@ -1222,7 +1238,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(init, 600);
   init();
-})();n;n(function() {
+})();
+;
+(function() {
   var st = document.createElement('style');
   st.textContent =
     'body>div:first-child{position:sticky!important;top:0!important;z-index:990!important;background:rgba(2,6,23,0.84)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;border-bottom:1px solid rgba(255,255,255,0.12)!important;box-shadow:0 4px 20px rgba(0,0,0,0.25)!important}' +
@@ -1343,7 +1361,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   setInterval(updateUI, 450);
   setInterval(syncOrders, 5000);
   syncOrders();
-})();n;n(function() {
+})();
+;
+(function() {
   var lastMsgId = '', lastOrdCount = -1;
 
   function beep() {
@@ -1414,7 +1434,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(checkUpdates, 5000);
   setTimeout(checkUpdates, 1500);
-})();n;n(function() {
+})();
+;
+(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openImport() {
@@ -1477,7 +1499,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
       searchInp.parentNode.insertBefore(ib, searchInp.nextSibling);
     }
   }, 500);
-})();n;n(function() {
+})();
+;
+(function() {
   var DEF_PRICE = [
     ['Забор груза (короб)', 150],
     ['Приёмка и пересчёт (шт)', 5],
@@ -1721,158 +1745,7 @@ btn.onclick = openBillingModal;
 hd.insertBefore(btn, hd.firstChild);
 }
 setInterval(injectBillingBtn, 800);
-})();n;n(function() {
-  try {
-    var chatDialog = [];
-    function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
-    function qAsync(p, m, b) { return new Promise(function(res) { q(p, m, b, function(e, d) { res({ err: e, data: d }); }); }); }
-
-    async function detectTable(cands, isAdm, key) {
-      var s = localStorage.getItem(key);
-      if (s) {
-        var r0 = await qAsync(isAdm ? ('/rest/v1/' + s + '?select=*') : ('/rest/v1/' + s + '?client_id=eq.' + I + '&select=*'), 'GET', null);
-        if (!r0.err && Array.isArray(r0.data)) return { table: s, rows: r0.data };
-        localStorage.removeItem(key);
-      }
-      for (var i = 0; i < cands.length; i++) {
-        var r = await qAsync(isAdm ? ('/rest/v1/' + cands[i] + '?select=*') : ('/rest/v1/' + cands[i] + '?client_id=eq.' + I + '&select=*'), 'GET', null);
-        if (!r.err && Array.isArray(r.data)) { localStorage.setItem(key, cands[i]); return { table: cands[i], rows: r.data }; }
-      }
-      return { table: null, rows: [] };
-    }
-
-    function appendMsg(listEl, text, isUser) {
-      var row = mk('div', isUser
-        ? 'margin:6px 0;padding:8px 12px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto;white-space:pre-wrap;word-break:break-word'
-        : 'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:12.5px;line-height:1.45;white-space:pre-wrap;align-self:flex-start;max-width:92%;word-break:break-word');
-      row.textContent = text;
-      listEl.appendChild(row);
-      listEl.scrollTop = listEl.scrollHeight;
-      return row;
-    }
-
-    async function runAction(act, ctx) {
-      if (!ctx.isAdm) return '⛔ Только администратор может менять базу.';
-      if (act.action === 'update_stock' && ctx.prodTable) {
-        var it = ctx.prods.find(function(p) { return String(p.id) === String(act.id); }) || ctx.prods.find(function(p) { return String(p.name || p.title || p.sku || '').toLowerCase().indexOf(String(act.name || '').toLowerCase()) !== -1; });
-        if (!it) return '⚠️ Товар не найден.';
-        var qk = ['qty', 'quantity', 'stock', 'count', 'amount', 'balance'].find(function(k) { return k in it; }) || 'qty';
-        var cur = Number(it[qk]) || 0, nxt = act.mode === 'add' ? cur + Number(act.value || 0) : (act.mode === 'sub' ? Math.max(0, cur - Number(act.value || 0)) : Math.max(0, Number(act.value || 0)));
-        var pt = {}; pt[qk] = nxt;
-        var r = await qAsync('/rest/v1/' + ctx.prodTable + '?id=eq.' + it.id, 'PATCH', pt);
-        return r.err ? ('⚠️ Ошибка: ' + r.err) : ('✅ Остаток «' + (it.name || it.title || it.sku || 'Товар') + '» изменён: ' + cur + ' → ' + nxt + ' шт.');
-      }
-      if (act.action === 'add_product' && ctx.prodTable) {
-        var cid = act.client_id || (ctx.clients[0] && ctx.clients[0].id);
-        if (!cid) return '⚠️ Нет клиентов.';
-        var sm = ctx.prods[0] || {}, nk = ['name', 'title', 'product_name'].find(function(k) { return k in sm; }) || 'name', qk2 = ['qty', 'quantity', 'stock', 'count'].find(function(k) { return k in sm; }) || 'qty';
-        var pl = { client_id: cid }; pl[nk] = act.name || 'Товар'; pl[qk2] = Number(act.qty) || 0;
-        var r2 = await qAsync('/rest/v1/' + ctx.prodTable, 'POST', pl);
-        return r2.err ? ('⚠️ Ошибка: ' + r2.err) : ('✅ Товар «' + pl[nk] + '» (' + pl[qk2] + ' шт.) добавлен!');
-      }
-      if (act.action === 'delete_product' && ctx.prodTable) {
-        var di = ctx.prods.find(function(p) { return String(p.id) === String(act.id); }) || ctx.prods.find(function(p) { return String(p.name || p.title || '').toLowerCase().indexOf(String(act.name || '').toLowerCase()) !== -1; });
-        if (!di) return '⚠️ Товар не найден.';
-        var r3 = await qAsync('/rest/v1/' + ctx.prodTable + '?id=eq.' + di.id, 'DELETE', null);
-        return r3.err ? ('⚠️ Ошибка: ' + r3.err) : ('🗑️ Товар удалён.');
-      }
-      if (act.action === 'send_message') {
-        var cl = ctx.clients.find(function(c) { return String(c.id) === String(act.client_id); }) || ctx.clients.find(function(c) { return String(c.company_name || '').toLowerCase().indexOf(String(act.client_name || '').toLowerCase()) !== -1; }) || ctx.clients[0];
-        if (!cl) return '⚠️ Клиент не найден.';
-        var un = localStorage.getItem('wms_uname'), snd = un ? (un + ' • ' + P.company_name) : (P.company_name || 'Админ');
-        var r4 = await qAsync('/rest/v1/messages', 'POST', { client_id: cl.id, sender_name: snd, is_admin: true, text: act.text }, null);
-        return r4.err ? ('⚠️ Ошибка: ' + r4.err) : ('✅ Отправлено клиенту «' + cl.company_name + '»:\n«' + act.text + '»');
-      }
-      return null;
-    }
-
-    async function askAI(qRaw, listEl) {
-      var bubble = appendMsg(listEl, '🧠 Думаю...', false), isAdm = typeof P !== 'undefined' && P && P.role === 'admin', done = false;
-      var ctrl = new AbortController(), tmr = setTimeout(function() { if (!done) { done = true; ctrl.abort(); bubble.textContent = '⚠️ Сервер ИИ не ответил за 14 сек, повтори запрос.'; } }, 14000);
-      function fin(t) { if (done) return; done = true; clearTimeout(tmr); bubble.textContent = t; listEl.scrollTop = listEl.scrollHeight; }
-
-      try {
-        var res = await Promise.all([
-          detectTable(['items', 'products', 'goods', 'stock', 'inventory'], isAdm, 'wms_ai_ptbl'),
-          detectTable(['requests', 'orders', 'tasks', 'shipments'], isAdm, 'wms_ai_otbl'),
-          isAdm ? qAsync('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name', 'GET', null) : Promise.resolve({ data: [] })
-        ]);
-        var pRes = res[0], cls = (res[2] && res[2].data) || [], cMap = {};
-        cls.forEach(function(c) { cMap[c.id] = c.company_name; });
-
-        var pStr = pRes.rows.slice(0, 30).map(function(p) { return '{id:"' + p.id + '",name:"' + (p.name || p.title || p.sku || 'Товар') + '",qty:' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ',client:"' + (cMap[p.client_id] || '') + '"}'; }).join(',') || 'пусто';
-        var cStr = cls.map(function(c) { return '{id:"' + c.id + '",name:"' + c.company_name + '"}'; }).join(',') || 'нет';
-
-        var sys = 'Ты ИИ-агент WMS-склада. Отвечай ТОЛЬКО по-русски. Клиенты:[' + cStr + ']. Товары:[' + pStr + ']. Если просят действие — верни ТОЛЬКО JSON: {"action":"update_stock","id":"ID","name":"ИМЯ","mode":"set|add|sub","value":ЧИСЛО} или {"action":"add_product","client_id":"ID","name":"ИМЯ","qty":ЧИСЛО} или {"action":"delete_product","id":"ID","name":"ИМЯ"} или {"action":"send_message","client_id":"ID","client_name":"ИМЯ","text":"ТЕКСТ"}. Иначе отвечай текстом (2-3 предложения).';
-
-        chatDialog.push({ role: 'user', content: qRaw });
-        if (chatDialog.length > 6) chatDialog = chatDialog.slice(-6);
-
-        var host = ['ai', 'ff-sklad24', 'ru'].join('.');
-        var r = await fetch('https://' + host + '/api/ai', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'system', content: sys }].concat(chatDialog) }) });
-        var d = await r.json();
-        var ans = (d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
-        if (!ans) return fin('⚠️ Пустой ответ, повтори запрос.');
-
-        var jm = ans.match(/\{[\s\S]*"action"\s*:[\s\S]*\}/);
-        if (jm) {
-          try {
-            var act = JSON.parse(jm[0]), er = await runAction(act, { isAdm: isAdm, prodTable: pRes.table, prods: pRes.rows, clients: cls });
-            if (er) { chatDialog.push({ role: 'assistant', content: er }); return fin(er + '\n(Обновите страницу, если меняли таблицу)'); }
-          } catch (je) {}
-        }
-        chatDialog.push({ role: 'assistant', content: ans.trim() });
-        fin(ans.trim());
-      } catch (e) { fin(e.name === 'AbortError' ? '⚠️ Таймаут 14 сек, повтори запрос.' : ('⚠️ Ошибка: ' + (e.message || e))); }
-    }
-
-    function mountStandaloneAI() {
-      if (typeof P === 'undefined' || !P) return;
-      if (document.getElementById('wms-standalone-ai-fab')) return;
-
-      var fab = mk('button', 'position:fixed;left:20px;bottom:20px;z-index:9995;background:linear-gradient(135deg,#059669,#0284c7);color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.35);cursor:pointer;font-size:13.5px;font-weight:700', '🤖 ИИ-ассистент');
-      fab.id = 'wms-standalone-ai-fab';
-
-      var win = mk('div', 'display:none;position:fixed;left:20px;bottom:74px;width:340px;height:430px;z-index:9995;background:#1e293b;color:#fff;border-radius:16px;box-shadow:0 15px 35px rgba(0,0,0,.45);flex-direction:column;overflow:hidden;border:1px solid #38bdf8');
-      win.id = 'wms-standalone-ai-win';
-
-      var hd = mk('div', 'padding:12px 14px;background:linear-gradient(135deg,#059669,#0284c7);color:#fff;font-weight:700;display:flex;justify-content:space-between;align-items:center');
-      hd.appendChild(mk('span', 'font-size:13.5px', '🤖 ИИ-ассистент склада'));
-      var xBtn = mk('button', 'background:none;border:none;color:#fff;cursor:pointer;font-size:15px;font-weight:700', '✕');
-      hd.appendChild(xBtn);
-
-      var list = mk('div', 'flex:1;padding:12px;overflow-y:auto;display:flex;flex-direction:column');
-      appendMsg(list, '🧠 Привет! Я отдельный ИИ-ассистент склада. Спрашивай о чём угодно, меняй остатки («Измени остаток на 100»), добавляй товары или пиши клиентам («Напиши клиенту: текст»).', false);
-
-      var bar = mk('div', 'display:flex;gap:5px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap');
-      [
-        { l: '📊 Анализ склада', p: 'Сделай живой разбор текущих остатков на складе.' },
-        { l: '✉️ Сообщение клиенту', p: 'Составь вежливое сообщение клиенту по остаткам.' },
-{ l: '💡 Совет по WB', p: 'Дай совет по упаковке товаров для WB.' }
-].forEach(function(item) {
-var c = mk('button', 'background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:4px 9px;font-size:11px;cursor:pointer;flex-shrink:0', item.l);
-c.onclick = function() { appendMsg(list, item.p, true); askAI(item.p, list); };
-bar.appendChild(c);
-});
-var ft = mk('div', 'padding:8px;border-top:1px solid #475569;display:flex;gap:6px;background:#1e293b');
-var inp = mk('input', 'flex:1;padding:8px 10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px;outline:none');
-inp.placeholder = 'Напиши команду или вопрос...';
-var snd = mk('button', 'padding:8px 13px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700', '➤');
-function send() {
-var t = inp.value.trim();
-if (!t) return;
-inp.value = '';
-appendMsg(list, t, true);
-askAI(t, list);
-}
-snd.onclick = send;
-inp.onkeydown = function(e) { if (e.key === 'Enter') send(); };
-fab.onclick = function() { win.style.display = (win.style.display === 'none') ? 'flex' : 'none'; if (win.style.display === 'flex') inp.focus(); };
-xBtn.onclick = function() { win.style.display = 'none'; };
-ft.append(inp, snd);
-win.append(hd, list, bar, ft);
-document.body.append(fab, win);
-}
-setInterval(mountStandaloneAI, 500);
-} catch (err) {}
-})();n;n
+})();
+;
+(function(){try{var d=[],mk=function(t,c,x){var e=document.createElement(t);if(c)e.style.cssText=c;if(x!==undefined)e.textContent=x;return e;},qa=function(p,m,b){return new Promise(function(r){q(p,m,b,function(e,a){r({err:e,data:a});});});};async function dt(cs,ia,k){var s=localStorage.getItem(k);if(s){var r0=await qa(ia?('/rest/v1/'+s+'?select=*'):('/rest/v1/'+s+'?client_id=eq.'+I+'&select=*'),'GET',null);if(!r0.err&&Array.isArray(r0.data))return{table:s,rows:r0.data};localStorage.removeItem(k);}for(var i=0;i<cs.length;i++){var r=await qa(ia?('/rest/v1/'+cs[i]+'?select=*'):('/rest/v1/'+cs[i]+'?client_id=eq.'+I+'&select=*'),'GET',null);if(!r.err&&Array.isArray(r.data)){localStorage.setItem(k,cs[i]);return{table:cs[i],rows:r.data};}}return{table:null,rows:[]};}function am(l,t,u){var r=mk('div',u?'margin:6px 0;padding:8px 12px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto;white-space:pre-wrap;word-break:break-word':'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:12.5px;line-height:1.45;white-space:pre-wrap;align-self:flex-start;max-width:92%;word-break:break-word');r.textContent=t;l.appendChild(r);l.scrollTop=l.scrollHeight;return r;}async function ra(a,c){if(!c.ia)return'⛔ Только админ.';if(a.action==='update_stock'&&c.pt){var it=c.ps.find(function(p){return String(p.id)===String(a.id);})||c.ps.find(function(p){return String(p.name||p.title||p.sku||'').toLowerCase().indexOf(String(a.name||'').toLowerCase())!==-1;});if(!it)return'⚠️ Товар не найден.';var qk=['qty','quantity','stock','count','amount','balance'].find(function(k){return k in it;})||'qty',cur=Number(it[qk])||0,nxt=a.mode==='add'?cur+Number(a.value||0):(a.mode==='sub'?Math.max(0,cur-Number(a.value||0)):Math.max(0,Number(a.value||0))),pt={};pt[qk]=nxt;var r=await qa('/rest/v1/'+c.pt+'?id=eq.'+it.id,'PATCH',pt);return r.err?('⚠️ Ошибка: '+r.err):('✅ Остаток «'+(it.name||it.title||it.sku||'Товар')+'»: '+cur+' → '+nxt+' шт.');}if(a.action==='add_product'&&c.pt){var cid=a.client_id||(c.cls[0]&&c.cls[0].id);if(!cid)return'⚠️ Нет клиентов.';var sm=c.ps[0]||{},nk=['name','title','product_name'].find(function(k){return k in sm;})||'name',qk2=['qty','quantity','stock','count'].find(function(k){return k in sm;})||'qty',pl={client_id:cid};pl[nk]=a.name||'Товар';pl[qk2]=Number(a.qty)||0;var r2=await qa('/rest/v1/'+c.pt,'POST',pl);return r2.err?('⚠️ Ошибка: '+r2.err):('✅ Добавлен «'+pl[nk]+'» ('+pl[qk2]+' шт.)');}if(a.action==='delete_product'&&c.pt){var di=c.ps.find(function(p){return String(p.id)===String(a.id);})||c.ps.find(function(p){return String(p.name||p.title||'').toLowerCase().indexOf(String(a.name||'').toLowerCase())!==-1;});if(!di)return'⚠️ Не найден.';var r3=await qa('/rest/v1/'+c.pt+'?id=eq.'+di.id,'DELETE',null);return r3.err?('⚠️ Ошибка: '+r3.err):'🗑️ Удалён.';}if(a.action==='send_message'){var cl=c.cls.find(function(x){return String(x.id)===String(a.client_id);})||c.cls.find(function(x){return String(x.company_name||'').toLowerCase().indexOf(String(a.client_name||'').toLowerCase())!==-1;})||c.cls[0];if(!cl)return'⚠️ Клиент не найден.';var un=localStorage.getItem('wms_uname'),snd=un?(un+' • '+P.company_name):(P.company_name||'Админ'),r4=await qa('/rest/v1/messages','POST',{client_id:cl.id,sender_name:snd,is_admin:true,text:a.text},null);return r4.err?('⚠️ Ошибка: '+r4.err):('✅ Отправлено «'+cl.company_name+'»:\n«'+a.text+'»');}return null;}async function ask(qr,le){var b=am(le,'🧠 Думаю...',false),ia=typeof P!=='undefined'&&P&&P.role==='admin',dn=false,ct=new AbortController(),tm=setTimeout(function(){if(!dn){dn=true;ct.abort();b.textContent='⚠️ Таймаут 14 сек, повтори.';}},14000),fn=function(t){if(dn)return;dn=true;clearTimeout(tm);b.textContent=t;le.scrollTop=le.scrollHeight;};try{var rs=await Promise.all([dt(['items','products','goods','stock','inventory'],ia,'wms_ai_ptbl'),dt(['requests','orders','tasks','shipments'],ia,'wms_ai_otbl'),ia?qa('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name','GET',null):Promise.resolve({data:[]})]),pr=rs[0],cls=(rs[2]&&rs[2].data)||[],cm={};cls.forEach(function(c){cm[c.id]=c.company_name;});var ps=pr.rows.slice(0,30).map(function(p){return'{id:"'+p.id+'",name:"'+(p.name||p.title||p.sku||'Товар')+'",qty:'+(Number(p.qty||p.quantity||p.stock||p.count)||0)+',client:"'+(cm[p.client_id]||'')+'"}';}).join(',')||'пусто',cs=cls.map(function(c){return'{id:"'+c.id+'",name:"'+c.company_name+'"}';}).join(',')||'нет',sys='Ты ИИ-агент WMS-склада. Отвечай ТОЛЬКО по-русски. Клиенты:['+cs+']. Товары:['+ps+']. Если просят действие — верни ТОЛЬКО JSON: {"action":"update_stock","id":"ID","name":"ИМЯ","mode":"set|add|sub","value":ЧИСЛО} или {"action":"add_product","client_id":"ID","name":"ИМЯ","qty":ЧИСЛО} или {"action":"delete_product","id":"ID","name":"ИМЯ"} или {"action":"send_message","client_id":"ID","client_name":"ИМЯ","text":"ТЕКСТ"}. Иначе отвечай текстом (2-3 предложения).';d.push({role:'user',content:qr});if(d.length>6)d=d.slice(-6);var h=['ai','ff-sklad24','ru'].join('.'),r=await fetch('https://'+h+'/api/ai',{method:'POST',signal:ct.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'system',content:sys}].concat(d)})}),j=await r.json(),an=(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';if(!an)return fn('⚠️ Пустой ответ.');var jm=an.match(/\{[\s\S]*"action"\s*:[\s\S]*\}/);if(jm){try{var ac=JSON.parse(jm[0]),er=await ra(ac,{ia:ia,pt:pr.table,ps:pr.rows,cls:cls});if(er){d.push({role:'assistant',content:er});return fn(er+'\n(Обновите страницу)');}}catch(je){}}d.push({role:'assistant',content:an.trim()});fn(an.trim());}catch(e){fn(e.name==='AbortError'?'⚠️ Таймаут 14 сек.':'⚠️ Ошибка: '+(e.message||e));}}function mnt(){if(typeof P==='undefined'||!P||document.getElementById('wms-standalone-ai-fab'))return;var fb=mk('button','position:fixed;left:20px;bottom:20px;z-index:9995;background:linear-gradient(135deg,#059669,#0284c7);color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.35);cursor:pointer;font-size:13.5px;font-weight:700','🤖 ИИ-ассистент');fb.id='wms-standalone-ai-fab';var wn=mk('div','display:none;position:fixed;left:20px;bottom:74px;width:340px;height:430px;z-index:9995;background:#1e293b;color:#fff;border-radius:16px;box-shadow:0 15px 35px rgba(0,0,0,.45);flex-direction:column;overflow:hidden;border:1px solid #38bdf8'),hd=mk('div','padding:12px 14px;background:linear-gradient(135deg,#059669,#0284c7);color:#fff;font-weight:700;display:flex;justify-content:space-between;align-items:center');hd.appendChild(mk('span','font-size:13.5px','🤖 ИИ-ассистент склада'));var xb=mk('button','background:none;border:none;color:#fff;cursor:pointer;font-size:15px;font-weight:700','✕');hd.appendChild(xb);var ls=mk('div','flex:1;padding:12px;overflow-y:auto;display:flex;flex-direction:column');am(ls,'🧠 Привет! Я ИИ-ассистент склада. Спрашивай о чём угодно, меняй остатки, добавляй товары или пиши клиентам.',false);var br=mk('div','display:flex;gap:5px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap');[{l:'📊 Анализ',p:'Сделай разбор остатков на складе.'},{l:'✉️ Клиенту',p:'Составь сообщение клиенту по остаткам.'},{l:'💡 Совет WB',p:'Дай совет по упаковке для WB.'}].forEach(function(it){var c=mk('button','background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:4px 9px;font-size:11px;cursor:pointer;flex-shrink:0',it.l);c.onclick=function(){am(ls,it.p,true);ask(it.p,ls);};br.appendChild(c);});var ft=mk('div','padding:8px;border-top:1px solid #475569;display:flex;gap:6px;background:#1e293b'),ip=mk('input','flex:1;padding:8px 10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px;outline:none');ip.placeholder='Напиши команду или вопрос...';var sn=mk('button','padding:8px 13px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700','➤'),go=function(){var t=ip.value.trim();if(!t)return;ip.value='';am(ls,t,true);ask(t,ls);};sn.onclick=go;ip.onkeydown=function(e){if(e.key==='Enter')go();};fb.onclick=function(){wn.style.display=wn.style.display==='none'?'flex':'none';if(wn.style.display==='flex')ip.focus();};xb.onclick=function(){wn.style.display='none';};ft.append(ip,sn);wn.append(hd,ls,br,ft);document.body.append(fb,wn);}setInterval(mnt,500);}catch(e){}})();
+;
