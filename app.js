@@ -159,103 +159,15 @@ app();
 });
 });
 }
-boot();n;n(function() {
+boot();
+;
+(function() {
   var chOpen = false, chCid = '', chTmr = null;
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
-  function getActiveClient() {
-    var sel = Array.from(document.querySelectorAll('select')).find(function(s) {
-      return s.options && s.options.length > 0 && Array.from(s.options).some(function(o) {
-        return o.textContent && o.textContent.indexOf('Все клиенты') !== -1;
-      });
-    });
-    if (sel && sel.value && sel.value !== 'all') {
-      var opt = sel.options[sel.selectedIndex];
-      return { id: sel.value, name: opt ? opt.textContent.trim() : 'выбранного клиента' };
-    }
-    return null;
-  }
-
-  function getHiddenHistory() {
-    try { return JSON.parse(localStorage.getItem('wms_hidden_hist') || '[]'); } catch (e) { return []; }
-  }
-
-  function addHiddenHistory(texts) {
-    var cur = getHiddenHistory();
-    texts.forEach(function(t) { if (t && cur.indexOf(t) === -1) cur.push(t); });
-    if (cur.length > 500) cur = cur.slice(cur.length - 500);
-    localStorage.setItem('wms_hidden_hist', JSON.stringify(cur));
-  }
-
-  function kickIfBlocked() {
-    if (typeof P === 'undefined' || !P || P.role === 'admin') return;
-    if (P.role === 'blocked') {
-      localStorage.removeItem('t'); localStorage.removeItem('r'); localStorage.removeItem('i');
-      alert('⛔ Доступ к личному кабинету приостановлен администратором.');
-      location.reload();
-      return;
-    }
-    q('/rest/v1/profiles?id=eq.' + I + '&select=role', 'GET', null, function(e, d) {
-      if (!e && d && d.length && d[0].role === 'blocked') {
-        localStorage.removeItem('t'); localStorage.removeItem('r'); localStorage.removeItem('i');
-        alert('⛔ Доступ к личному кабинету приостановлен администратором.');
-        location.reload();
-      }
-    });
-  }
-
-  function renderAccessControls() {
-    if (typeof P === 'undefined' || !P || P.role !== 'admin') return;
-    var sideH = Array.from(document.querySelectorAll('h3,h4,div,strong')).find(function(el) {
-      return el.textContent && el.textContent.trim().indexOf('Клиенты склада') === 0;
-    });
-    if (!sideH) return;
-    var box = sideH.parentElement;
-    if (!box || box.dataset.accBusy) return;
-    box.dataset.accBusy = '1';
-
-    q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,email,role', 'GET', null, function(e, list) {
-      delete box.dataset.accBusy;
-      if (e || !list) return;
-      list.forEach(function(cl) {
-        var row = Array.from(box.querySelectorAll('div')).find(function(d) {
-          return d.textContent && d.textContent.indexOf(cl.company_name) !== -1 && d.children.length >= 1 && d.offsetHeight < 75;
-        });
-        if (!row) return;
-        if (cl.email && !row.querySelector('.wms-cl-mail')) {
-          var emTag = mk('div', 'font-size:10.5px;opacity:.7;font-weight:400;width:100%;margin-top:2px;word-break:break-all', '✉️ ' + cl.email);
-          emTag.className = 'wms-cl-mail';
-          row.style.flexWrap = 'wrap';
-          row.appendChild(emTag);
-        }
-        var isRestricted = cl.role === 'blocked';
-        var btn = row.querySelector('.wms-acc-btn');
-        if (!btn) {
-          btn = mk('button', 'border:none;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px');
-          btn.className = 'wms-acc-btn';
-          row.appendChild(btn);
-        }
-        btn.textContent = isRestricted ? '🔓' : '🚫';
-        btn.title = isRestricted ? 'Восстановить доступ клиенту' : 'Приостановить доступ клиенту';
-        btn.style.background = isRestricted ? '#059669' : '#dc2626';
-        btn.style.color = '#fff';
-        btn.onclick = function(ev) {
-          ev.stopPropagation();
-          var nextRole = isRestricted ? 'client' : 'blocked';
-          var msg = isRestricted ? ('Восстановить доступ клиенту «' + cl.company_name + '»?') : ('Приостановить доступ клиенту «' + cl.company_name + '» и завершить его сессию?');
-          if (!confirm(msg)) return;
-          q('/rest/v1/profiles?id=eq.' + cl.id, 'PATCH', { role: nextRole }, function(err) {
-            if (err) alert('Ошибка изменения статуса: ' + err);
-            else renderAccessControls();
-          });
-        };
-      });
-    });
-  }
-
   function openInviteModal() {
     if (document.getElementById('inv-modal')) return;
-    var u = 'https://' + ['ff-sklad24', 'ru'].join('.') + '/';
+    var u = 'https://' + 'ff-sklad24' + '.ru/';
     var inviteTxt = 'Здравствуйте! Личный кабинет нашего фулфилмента для отслеживания остатков и заявок (вход и регистрация по одной ссылке): ' + u;
     var msg = encodeURIComponent(inviteTxt);
     var encU = encodeURIComponent(u);
@@ -272,10 +184,10 @@ boot();n;n(function() {
 
     var grid = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px');
     var socials = [
-      ['✈️ Telegram', '#0284c7', 'https://' + ['t', 'me'].join('.') + '/share/url?url=' + encU + '&text=' + encodeURIComponent('Личный кабинет фулфилмента (вход и регистрация):')],
-      ['⚡ MAX', '#6366f1', 'https://' + ['max', 'ru'].join('.') + '/share?url=' + encU + '&text=' + encodeURIComponent('Личный кабинет фулфилмента (вход и регистрация):')],
-      ['💬 WhatsApp', '#16a34a', 'https://' + ['wa', 'me'].join('.') + '/?text=' + msg],
-      ['🌐 ВКонтакте', '#2563eb', 'https://' + ['vk', 'com'].join('.') + '/share.php?url=' + encU]
+      ['✈️ Telegram', '#0284c7', 'https://' + 't.me/share/url?url=' + encU + '&text=' + encodeURIComponent('Личный кабинет фулфилмента (вход и регистрация):')],
+      ['⚡ MAX', '#6366f1', 'https://' + 'max.ru/share?url=' + encU + '&text=' + encodeURIComponent('Личный кабинет фулфилмента (вход и регистрация):')],
+      ['💬 WhatsApp', '#16a34a', 'https://' + 'wa.me/?text=' + msg],
+      ['🌐 ВКонтакте', '#2563eb', 'https://' + 'https://vk.com' + encU]
     ];
 
     socials.forEach(function(s) {
@@ -298,32 +210,10 @@ boot();n;n(function() {
     box.append(cp, cl); bg.appendChild(box); document.body.appendChild(bg);
   }
 
-  function cleanLoginScreen(box) {
-    if (!box || (typeof P !== 'undefined' && P)) return;
-    Array.from(box.querySelectorAll('button')).forEach(function(b) {
-      var txt = (b.textContent || '').trim();
-      var isAllowed = txt === 'Войти' || txt === 'Зарегистрироваться' || txt.indexOf('Вход') !== -1 || txt.indexOf('Регистрация') !== -1;
-      if (!isAllowed) {
-        var wrap = b.parentElement;
-        b.style.display = 'none';
-        if (wrap && wrap !== box && wrap.id !== 'wms-auth-tabs' && !wrap.querySelector('input')) {
-          wrap.style.display = 'none';
-        }
-      }
-    });
-    Array.from(document.querySelectorAll('body > button, body > div > button')).forEach(function(b) {
-      if (!box.contains(b)) b.style.display = 'none';
-    });
-  }
-
   function enhanceLogin() {
     var btn = Array.from(document.querySelectorAll('button')).find(function(b) { return b.textContent === 'Войти' || b.textContent === 'Зарегистрироваться'; });
-    if (!btn) return;
-    var box = btn.parentElement;
-    cleanLoginScreen(box);
-    if (document.getElementById('wms-auth-tabs')) return;
-
-    var inps = box.querySelectorAll('input'), emI = inps[0], pwI = inps[1], err = box.lastElementChild;
+    if (!btn || document.getElementById('wms-auth-tabs')) return;
+    var box = btn.parentElement, inps = box.querySelectorAll('input'), emI = inps[0], pwI = inps[1], err = box.lastElementChild;
     var titleEl = box.querySelector('h2');
 
     var tabs = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:10px;margin-bottom:14px');
@@ -348,217 +238,87 @@ boot();n;n(function() {
       tLog.style.cssText = 'padding:8px;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;' + (!regMode ? 'background:#4f46e5!important;color:#fff!important' : 'background:transparent!important;color:#94a3b8!important');
       tReg.style.cssText = 'padding:8px;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;' + (regMode ? 'background:#059669!important;color:#fff!important' : 'background:transparent!important;color:#94a3b8!important');
       bInp.style.display = regMode ? 'block' : 'none';
-nInp.style.display = regMode ? 'block' : 'none';
-btn.textContent = regMode ? 'Зарегистрироваться' : 'Войти';
-btn.style.cssText = 'width:100%;padding:12px;color:#fff!important;border:none;border-radius:10px;font-weight:700;cursor:pointer;background:' + (regMode ? '#059669!important' : (((typeof CFG !== 'undefined' && CFG.acc) || '#4f46e5') + '!important'));
-}
-setMode(location.search.indexOf('reg=1') !== -1);
-tLog.onclick = function(e) { e.preventDefault(); setMode(false); };
-tReg.onclick = function(e) { e.preventDefault(); setMode(true); };
-btn.onclick = function() {
-if (!isReg) return origLogin && origLogin();
-var bn = bInp.value.trim(), em = emI.value.trim(), pw = pwI.value;
-if (!bn || !em || pw.length < 6) { err.style.color = 'red'; err.textContent = 'Заполните бренд, email и пароль (6+ симв.)'; return; }
-btn.textContent = 'Создаём...';
-q('/auth/v1/signup', 'POST', { email: em, password: pw }, function(e, d) {
-if (e) {
-if (e.indexOf('already registered') !== -1) {
-setMode(false);
-err.style.color = '#38bdf8';
-err.textContent = 'Этот email уже зарегистрирован! Нажмите кнопку «Войти» ниже.';
-return;
-}
-btn.textContent = 'Зарегистрироваться';
-err.textContent = e;
-return;
-}
-var uid = (d.user && d.user.id) || d.id;
-q('/rest/v1/profiles', 'POST', { id: uid, email: em, company_name: bn, role: 'client' }, function(e2) {
-if (e2) { btn.textContent = 'Зарегистрироваться'; err.textContent = e2; return; }
-if (d.access_token) { T = d.access_token; R = d.refresh_token || ''; I = uid; localStorage.setItem('t', T); localStorage.setItem('r', R); localStorage.setItem('i', I); boot(); }
-else { err.style.color = '#059669'; err.textContent = 'Готово! Переключитесь на «Вход» и войдите.'; setMode(false); }
-});
-});
-};
-}
-function openClearChoiceModal(box, oldBtn, activeCl) {
-if (document.getElementById('wms-clr-choice')) return;
-var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100005;display:flex;align-items:center;justify-content:center;padding:16px');
-bg.id = 'wms-clr-choice';
-var card = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:370px;border:1px solid #475569;box-shadow:0 20px 45px rgba(0,0,0,.55)');
-card.appendChild(mk('h3', 'margin:0 0 8px;font-size:16px', '🗑️ Очистка истории движений'));
-var subTxt = activeCl ? ('Выбран клиент: «' + activeCl.name + '». Где стереть историю?') : 'Выбраны все клиенты склада. Где стереть историю?';
-card.appendChild(mk('p', 'margin:0 0 16px;font-size:13px;opacity:.85;line-height:1.4', subTxt));
-var btnSelf = mk('button', 'width:100%;padding:11px;background:#0284c7;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px;margin-bottom:8px', '👁️ Стереть только у себя');
-btnSelf.onclick = function() {
-var rows = Array.from(box.querySelectorAll('div')).filter(function(d) {
-return d.querySelector('button') && !d.querySelector('button[data-wms-fixed="1"]') && d.offsetHeight > 20 && d.offsetHeight < 120;
-});
-var toHide = [];
-rows.forEach(function(r) {
-var txt = (r.textContent || '').trim();
-if (!activeCl || txt.indexOf(activeCl.name) !== -1) {
-toHide.push(txt);
-r.style.display = 'none';
-}
-});
-addHiddenHistory(toHide);
-bg.remove();
-};
-var btnBoth = mk('button', 'width:100%;padding:11px;background:#dc2626;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px;margin-bottom:8px', '🗑️ Стереть у себя и у клиента');
-btnBoth.onclick = function() {
-bg.remove();
-oldBtn.textContent = 'Очищаем...';
-var targetId = activeCl ? activeCl.id : null;
-var filters = targetId ? ['client_id=eq.' + targetId, 'user_id=eq.' + targetId] : ['id=not.is.null', 'created_at=not.is.null'];
-var origConfirm = window.confirm;
-window.confirm = function() { return true; };
-var rowBtns = Array.from(box.querySelectorAll('button')).filter(function(b) {
-if (b.dataset.wmsFixed || (b.textContent && b.textContent.indexOf('Закрыть') !== -1)) return false;
-if (targetId) {
-var rowEl = b.parentElement;
-return rowEl && rowEl.textContent && rowEl.textContent.indexOf(activeCl.name) !== -1;
-}
-return true;
-});
-rowBtns.forEach(function(rb) { rb.click(); });
-window.confirm = origConfirm;
-['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions', 'wms_history'].forEach(function(tbl) {
-filters.forEach(function(flt) {
-q('/rest/v1/' + tbl + '?' + flt, 'DELETE', null, function() {});
-});
-});
-setTimeout(function() {
-oldBtn.textContent = '🗑️ Очистить всё';
-if (!targetId) {
-Array.from(box.querySelectorAll('div')).forEach(function(d) {
-if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.maxHeight) {
-d.innerHTML = 'История движений очищена';
-}
-});
-} else {
-rowBtns.forEach(function(rb) { if (rb.parentElement) rb.parentElement.remove(); });
-}
-}, 700);
-};
-var btnCancel = mk('button', 'width:100%;padding:8px;background:transparent;color:#94a3b8;border:none;cursor:pointer;font-size:13px', 'Отмена');
-btnCancel.onclick = function() { bg.remove(); };
-card.append(btnSelf, btnBoth, btnCancel);
-bg.appendChild(card);
-document.body.appendChild(bg);
-}
-function fixHistoryClear() {
-if (typeof P === 'undefined' || !P) return;
-var modalH = Array.from(document.querySelectorAll('h2,h3,h4,div,strong,span')).find(function(el) {
-return el.textContent && el.textContent.indexOf('История движений') !== -1 && el.children.length <= 2 && el.offsetHeight > 0 && el.offsetHeight < 55;
-});
-if (!modalH) return;
-var box = modalH.parentElement;
-if (box && box.parentElement && box.parentElement.querySelectorAll('button').length >= 2) box = box.parentElement;
-if (!box) return;
-var hidden = getHiddenHistory();
-if (hidden.length) {
-Array.from(box.querySelectorAll('div')).forEach(function(d) {
-if (d.style.display !== 'none' && d.querySelector('button') && !d.querySelector('button[data-wms-fixed="1"]') && d.offsetHeight > 20 && d.offsetHeight < 120) {
-if (hidden.indexOf((d.textContent || '').trim()) !== -1) d.style.display = 'none';
-}
-});
-}
-var oldBtn = Array.from(box.querySelectorAll('button')).find(function(b) {
-return b.textContent && b.textContent.indexOf('Очистить') !== -1 && !b.dataset.wmsFixed;
-});
-if (oldBtn) {
-var newBtn = oldBtn.cloneNode(true);
-newBtn.dataset.wmsFixed = '1';
-oldBtn.parentNode.replaceChild(newBtn, oldBtn);
-oldBtn = newBtn;
-} else if (!box.querySelector('button[data-wms-fixed="1"]')) {
-oldBtn = mk('button', 'background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;margin-left:10px', '🗑️ Очистить всё');
-oldBtn.dataset.wmsFixed = '1';
-modalH.parentNode.appendChild(oldBtn);
-} else {
-return;
-}
-oldBtn.onclick = function(e) {
-e.preventDefault();
-e.stopImmediatePropagation();
-if (P.role === 'admin') {
-openClearChoiceModal(box, oldBtn, getActiveClient());
-return;
-}
-if (!confirm('Очистить вашу историю движений?')) return;
-oldBtn.textContent = 'Очищаем...';
-['movements', 'stock_movements', 'history', 'logs', 'operations', 'actions', 'wms_history'].forEach(function(tbl) {
-q('/rest/v1/' + tbl + '?client_id=eq.' + I, 'DELETE', null, function() {});
-q('/rest/v1/' + tbl + '?user_id=eq.' + I, 'DELETE', null, function() {});
-});
-setTimeout(function() {
-oldBtn.textContent = '🗑️ Очистить всё';
-Array.from(box.querySelectorAll('div')).forEach(function(d) {
-if (d.scrollHeight > d.clientHeight || d.style.overflowY === 'auto' || d.style.maxHeight) {
-d.innerHTML = 'История движений очищена';
-}
-});
-}, 700);
-};
-}
-function fillClients(sel) {
-if (!sel) return;
-q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name,role', 'GET', null, function(e, d) {
-if (e || !d) return;
-var oldVal = sel.value || chCid;
-sel.innerHTML = '';
-d.forEach(function(cl) {
-var label = (cl.role === 'blocked' ? '🚫 [Ограничен] ' : 'Бренд: ') + cl.company_name;
-sel.add(new Option(label, cl.id));
-});
-if (oldVal && Array.from(sel.options).some(function(o) { return o.value === oldVal; })) sel.value = oldVal;
-chCid = sel.value;
-loadChat();
-});
-}
-function loadChat() {
-if (!chOpen || typeof P === 'undefined' || !P) return;
-var adm = P.role === 'admin', cid = adm ? chCid : I, list = document.getElementById('ch-list');
-if (!list) return;
-if (!cid) { list.innerHTML = 'Сначала создайте клиента, чтобы открыть чат'; return; }
-q('/rest/v1/messages?client_id=eq.' + cid + '&order=created_at.asc&limit=50', 'GET', null, function(e, d) {
-if (e || !d) return;
-list.innerHTML = '';
-if (!d.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;margin-top:40px', 'Сообщений пока нет'));
-d.forEach(function(m) {
-var mine = (adm && m.is_admin) || (!adm && !m.is_admin);
-var row = mk('div', 'margin-bottom:8px;display:flex;flex-direction:column;align-items:' + (mine ? 'flex-end' : 'flex-start'));
-var bbl = mk('div', 'max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;background:' + (mine ? '#4f46e5' : '#64748b33') + ';color:' + (mine ? '#fff' : 'inherit'), m.text);
-var meta = mk('div', 'font-size:10.5px;opacity:.75;margin-top:2px;font-weight:600;display:flex;align-items:center;gap:6px');
-meta.appendChild(mk('span', '', m.sender_name + ' • ' + new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })));
-if (adm) {
-var delM = mk('button', 'background:none;border:none;color:#f87171;cursor:pointer;font-size:11px;padding:0', '🗑️');
-delM.title = 'Удалить это сообщение';
-delM.onclick = function() { if (confirm('Удалить это сообщение?')) q('/rest/v1/messages?id=eq.' + m.id, 'DELETE', null, function() { row.remove(); }); };
-meta.appendChild(delM);
-}
-row.append(bbl, meta); list.appendChild(row);
-});
-list.scrollTop = list.scrollHeight;
-});
-}
-function setup() {
-enhanceLogin();
-if (typeof P === 'undefined' || !P) return;
-if (P.role === 'blocked') { kickIfBlocked(); return; }
-var adm = P.role === 'admin';
-var hs = document.querySelector('body>div:first-child strong');
-var un = localStorage.getItem('wms_uname');
-if (hs && un && hs.textContent.indexOf(un) === -1) hs.textContent += ' (' + un + ')';
-var hd = document.querySelector('body>div:first-child>div');
-if (hd && adm && !document.getElementById('inv-btn')) {
-var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '🔗 Пригласить');
-inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
-}
-if (adm) renderAccessControls();
-fixHistoryClear();
-if (document.getElementById('ch-fab')) return;
+      nInp.style.display = regMode ? 'block' : 'none';
+      btn.textContent = regMode ? 'Зарегистрироваться' : 'Войти';
+      btn.style.cssText = 'width:100%;padding:12px;color:#fff!important;border:none;border-radius:10px;font-weight:700;cursor:pointer;background:' + (regMode ? '#059669!important' : (((typeof CFG !== 'undefined' && CFG.acc) || '#4f46e5') + '!important'));
+    }
+
+    setMode(location.search.indexOf('reg=1') !== -1);
+    tLog.onclick = function(e) { e.preventDefault(); setMode(false); };
+    tReg.onclick = function(e) { e.preventDefault(); setMode(true); };
+
+    btn.onclick = function() {
+      if (!isReg) return origLogin && origLogin();
+      var bn = bInp.value.trim(), em = emI.value.trim(), pw = pwI.value;
+      if (!bn || !em || pw.length < 6) { err.style.color = 'red'; err.textContent = 'Заполните бренд, email и пароль (6+ симв.)'; return; }
+      btn.textContent = 'Создаём...';
+      q('/auth/v1/signup', 'POST', { email: em, password: pw }, function(e, d) {
+        if (e) { btn.textContent = 'Зарегистрироваться'; err.textContent = e; return; }
+        var uid = (d.user && d.user.id) || d.id;
+        q('/rest/v1/profiles', 'POST', { id: uid, email: em, company_name: bn, role: 'client' }, function(e2) {
+          if (e2) { btn.textContent = 'Зарегистрироваться'; err.textContent = e2; return; }
+          if (d.access_token) { T = d.access_token; R = d.refresh_token || ''; I = uid; localStorage.setItem('t', T); localStorage.setItem('r', R); localStorage.setItem('i', I); boot(); }
+          else { err.style.color = '#059669'; err.textContent = 'Готово! Переключитесь на «Вход» и войдите.'; setMode(false); }
+        });
+      });
+    };
+  }
+
+  function fillClients(sel) {
+    if (!sel) return;
+    q('/rest/v1/profiles?role=eq.client&select=id,company_name', 'GET', null, function(e, d) {
+      if (e || !d) return;
+      var oldVal = sel.value || chCid;
+      sel.innerHTML = '';
+      d.forEach(function(cl) { sel.add(new Option('Бренд: ' + cl.company_name, cl.id)); });
+      if (oldVal && Array.from(sel.options).some(function(o) { return o.value === oldVal; })) sel.value = oldVal;
+      chCid = sel.value;
+      loadChat();
+    });
+  }
+
+  function loadChat() {
+    if (!chOpen || typeof P === 'undefined' || !P) return;
+    var adm = P.role === 'admin', cid = adm ? chCid : I, list = document.getElementById('ch-list');
+    if (!list) return;
+    if (!cid) { list.innerHTML = '<div style="opacity:.6;text-align:center;margin-top:40px">Сначала создайте клиента, чтобы открыть чат</div>'; return; }
+    q('/rest/v1/messages?client_id=eq.' + cid + '&order=created_at.asc&limit=50', 'GET', null, function(e, d) {
+      if (e || !d) return;
+      list.innerHTML = '';
+      if (!d.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;margin-top:40px', 'Сообщений пока нет'));
+      d.forEach(function(m) {
+        var mine = (adm && m.is_admin) || (!adm && !m.is_admin);
+        var row = mk('div', 'margin-bottom:8px;display:flex;flex-direction:column;align-items:' + (mine ? 'flex-end' : 'flex-start'));
+        var bbl = mk('div', 'max-width:84%;padding:8px 11px;border-radius:12px;font-size:13px;background:' + (mine ? '#4f46e5' : '#64748b33') + ';color:' + (mine ? '#fff' : 'inherit'), m.text);
+        var meta = mk('div', 'font-size:10.5px;opacity:.75;margin-top:2px;font-weight:600;display:flex;align-items:center;gap:6px');
+        meta.appendChild(mk('span', '', m.sender_name + ' • ' + new Date(m.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })));
+        if (adm) {
+          var delM = mk('button', 'background:none;border:none;color:#f87171;cursor:pointer;font-size:11px;padding:0', '🗑️');
+          delM.title = 'Удалить это сообщение';
+          delM.onclick = function() { if (confirm('Удалить это сообщение?')) q('/rest/v1/messages?id=eq.' + m.id, 'DELETE', null, function() { row.remove(); }); };
+          meta.appendChild(delM);
+        }
+        row.append(bbl, meta); list.appendChild(row);
+      });
+      list.scrollTop = list.scrollHeight;
+    });
+  }
+
+  function setup() {
+    enhanceLogin();
+    if (typeof P === 'undefined' || !P) return;
+    var adm = P.role === 'admin';
+    var hs = document.querySelector('body>div:first-child strong');
+    var un = localStorage.getItem('wms_uname');
+    if (hs && un && hs.textContent.indexOf(un) === -1) hs.textContent += ' (' + un + ')';
+
+    var hd = document.querySelector('body>div:first-child>div');
+    if (hd && adm && !document.getElementById('inv-btn')) {
+      var inv = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '🔗 Пригласить');
+      inv.id = 'inv-btn'; inv.onclick = openInviteModal; hd.insertBefore(inv, hd.firstChild);
+    }
+
+    if (document.getElementById('ch-fab')) return;
 var fab = mk('button', 'position:fixed;right:20px;bottom:20px;z-index:9990;background:#4f46e5;color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.3);cursor:pointer;font-size:13.5px;font-weight:600', '💬 Чат с клиентом');
 fab.id = 'ch-fab'; document.body.appendChild(fab);
 var win = mk('div', 'display:none;position:fixed;right:20px;bottom:74px;width:330px;height:410px;z-index:9990;background:#1e293b;color:#fff;border-radius:16px;box-shadow:0 15px 35px rgba(0,0,0,.35);flex-direction:column;overflow:hidden;border:1px solid #475569');
@@ -582,21 +342,17 @@ var admBadge = mk('div', 'padding:6px 10px;border-radius:8px;background:#0f172a;
 sb.appendChild(admBadge);
 hdTitle.textContent = '💬 Чат с клиентом • Мой Фулфилмент (Админ)';
 q('/rest/v1/profiles?role=eq.admin&select=company_name&limit=1', 'GET', null, function(e, d) {
-if (!e && d && d.length && d.company_name) {
-admBadge.textContent = '👤 Получатель: ' + d.company_name;
-hdTitle.textContent = '💬 Чат с клиентом • ' + d.company_name;
+if (!e && d && d.length && d[0].company_name) {
+admBadge.textContent = '👤 Получатель: ' + d[0].company_name;
+hdTitle.textContent = '💬 Чат с клиентом • ' + d[0].company_name;
 }
 });
 }
 fab.onclick = function() {
 chOpen = !chOpen;
 win.style.display = chOpen ? 'flex' : 'none';
-if (chOpen) {
-if (adm) fillClients(sel); else loadChat();
-chTmr = setInterval(loadChat, 4000);
-} else {
-clearInterval(chTmr);
-}
+if (chOpen) { if (adm) fillClients(sel); else loadChat(); chTmr = setInterval(loadChat, 4000); }
+else clearInterval(chTmr);
 };
 xBtn.onclick = function() { chOpen = false; win.style.display = 'none'; clearInterval(chTmr); };
 var send = function() {
@@ -611,11 +367,12 @@ if (e) alert('Ошибка отправки сообщения: ' + e); else loa
 };
 snd.onclick = send; inp.onkeydown = function(e) { if (e.key === 'Enter') send(); };
 }
-new MutationObserver(setup).observe(document.body, { childList: true, subtree: true });
-setInterval(setup, 500);
-setInterval(kickIfBlocked, 4000);
+new MutationObserver(setup).observe(document.body, { childList: true });
+setInterval(setup, 800);
 setup();
-})();n;n(function() {
+})();
+;
+(function() {
   var T_MAP = {
     light: { name: '☀️ Светлая', bg: '#f1f5f9', card: '#ffffff', txt: '#0f172a', brd: '#e2e8f0' },
     lmesh: { name: '🧊 Светлый неон', bg: 'radial-gradient(circle at 12% 10%, rgba(56,189,248,0.22), transparent 42%), radial-gradient(circle at 88% 85%, rgba(16,185,129,0.18), transparent 45%), #f8fafc', card: 'rgba(255,255,255,0.86)', txt: '#0f172a', brd: '#cbd5e1', glass: true },
@@ -749,7 +506,9 @@ applyAll();
 new MutationObserver(init).observe(document.body, { childList: true });
 setInterval(init, 500);
 init();
-})();n;n(function() {
+})();
+;
+(function() {
   var LBL_MAP = JSON.parse(localStorage.getItem('wms_prod_lbls') || '{}');
   function saveMap() { localStorage.setItem('wms_prod_lbls', JSON.stringify(LBL_MAP)); }
   function mk(t, s, txt) { var e = document.createElement(t); if (s) e.style.cssText = s; if (txt !== undefined) e.textContent = txt; return e; }
@@ -877,7 +636,9 @@ var tbl = document.querySelector('table'); if (!tbl) return;
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i]);
 }, 600);
 setInterval(syncCloud, 4000); syncCloud();
-})();n;n(function() {
+})();
+;
+(function() {
   var st = document.createElement('style');
   st.textContent =
     '@keyframes wmsMoneyBg{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}' +
@@ -921,7 +682,9 @@ setInterval(syncCloud, 4000); syncCloud();
 
   new MutationObserver(updateBg).observe(document.body, { childList: true });
   updateBg();
-})();n;n(function() {
+})();
+;
+(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
   function logHist(cid, info, act) { q('/rest/v1/history', 'POST', { client_id: cid, product_info: info, action: act }, function() {}); }
 
@@ -1089,154 +852,263 @@ if (!tbl || !adm) return;
 var filtered = L.filter(function(p) { return !Q || (p.article + p.name + (p.size || '')).toLowerCase().indexOf(Q.toLowerCase()) !== -1; });
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 }, 600);
-})();n;n(function() {
-  function mk(t, css, txt) {
-    var e = document.createElement(t);
-    if (css) e.style.cssText = css;
-    if (txt !== undefined) e.textContent = txt;
-    return e;
-  }
+})();
+;
+function() {
+  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
-  function sendMediaToChat(dataUrl, fileName, isImg) {
-    if (typeof P === 'undefined' || !P) return;
-    var adm = P.role === 'admin';
-    var win = document.getElementById('ch-list') ? document.getElementById('ch-list').parentElement : null;
-    var sel = win ? win.querySelector('select') : null;
-    var cid = adm ? (sel ? sel.value : '') : I;
-
-    if (!cid) {
-      alert('Сначала выберите клиента в выпадающем списке сверху чата!');
-      return;
-    }
-
-    var uName = localStorage.getItem('wms_uname');
-    var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
-    var payload = (isImg ? '[IMG]' : '[FILE:' + fileName + ']') + dataUrl;
-
-    q('/rest/v1/messages', 'POST', {
-      client_id: cid,
-      sender_name: sender,
-      is_admin: adm,
-      text: payload
-    }, function(err) {
-      if (err) {
-        alert('Ошибка отправки файла: ' + err);
-      } else {
-        var list = document.getElementById('ch-list');
-        if (list) list.scrollTop = list.scrollHeight;
+  function renderMedia() {
+    var list = document.getElementById('ch-list');
+    if (!list) return;
+    Array.from(list.querySelectorAll('div')).forEach(function(el) {
+      if (el.dataset.mDone) return;
+      var txt = el.textContent || '';
+      if (txt.indexOf('[MEDIA:') === 0) {
+        el.dataset.mDone = '1';
+        var parts = txt.slice(7, -1).split('|');
+        var type = parts.shift(), url = parts.join('|');
+        el.textContent = '';
+        el.style.padding = '5px';
+        if (type === 'vid') {
+          var v = mk('video', 'max-width:220px;max-height:220px;border-radius:8px;display:block');
+          v.src = url; v.controls = true;
+          el.appendChild(v);
+        } else {
+          var im = mk('img', 'max-width:210px;max-height:210px;border-radius:8px;display:block;cursor:pointer');
+          im.src = url;
+          im.onclick = function() { window.open(url, '_blank'); };
+          el.appendChild(im);
+        }
       }
     });
   }
 
-  function compressAndSend(file) {
-    if (!file) return;
-    var isImg = file.type && file.type.indexOf('image/') === 0;
+  function attachTools() {
+    var list = document.getElementById('ch-list');
+    if (!list || document.getElementById('ch-media-btn')) return;
+    var ft = list.nextElementSibling;
+    if (!ft) return;
+    var inpMsg = ft.querySelector('input');
 
-    if (!isImg) {
-      if (file.size > 1500000) {
-        alert('Файл слишком большой (максимум 1.5 МБ).');
-        return;
-      }
-      var r = new FileReader();
-      r.onload = function(ev) { sendMediaToChat(ev.target.result, file.name, false); };
-      r.readAsDataURL(file);
-      return;
-    }
-
-    var reader = new FileReader();
-    reader.onload = function(ev) {
-      var img = new Image();
-      img.onload = function() {
-        var maxW = 900;
-        var w = img.width, h = img.height;
-        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
-        var c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        c.getContext('2d').drawImage(img, 0, 0, w, h);
-        var compressed = c.toDataURL('image/jpeg', 0.72);
-        sendMediaToChat(compressed, file.name, true);
+    var hdChat = list.parentElement.firstElementChild;
+    if (hdChat && typeof P !== 'undefined' && P && P.role === 'admin' && !document.getElementById('ch-clr-btn')) {
+      var clrC = mk('button', 'background:rgba(225,29,72,0.85);color:#fff;border:none;padding:3px 7px;border-radius:6px;cursor:pointer;font-size:11px;margin-left:auto;margin-right:8px', '🗑️');
+      clrC.id = 'ch-clr-btn';
+      clrC.title = 'Очистить переписку с этим клиентом';
+      clrC.onclick = function() {
+        var sel = list.previousElementSibling ? list.previousElementSibling.querySelector('select') : null;
+        var cid = sel ? sel.value : '';
+        if (!cid || !confirm('Очистить всю переписку с этим клиентом?')) return;
+        q('/rest/v1/messages?client_id=eq.' + cid, 'DELETE', null, function() {
+          list.innerHTML = '<div style="opacity:.6;text-align:center;margin-top:40px">Переписка очищена</div>';
+        });
       };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  }
+      hdChat.insertBefore(clrC, hdChat.lastElementChild);
+    }
 
-  function renderMediaMessages() {
-    var list = document.getElementById('ch-list');
-    if (!list) return;
-    var bubbles = list.querySelectorAll('div > div:first-child');
-    bubbles.forEach(function(b) {
-      if (b.dataset.mediaDone) return;
-      var txt = b.textContent || '';
-      if (txt.indexOf('[IMG]data:image/') === 0) {
-        b.dataset.mediaDone = '1';
-        var src = txt.slice(5);
-        b.textContent = '';
-        b.style.padding = '4px';
-        var im = mk('img', 'max-width:220px;max-height:240px;border-radius:8px;display:block;cursor:zoom-in');
-        im.src = src;
-        im.onclick = function() {
-          var ov = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out');
-          var big = mk('img', 'max-width:95vw;max-height:92vh;border-radius:10px');
-          big.src = src;
-          ov.appendChild(big);
-          ov.onclick = function() { ov.remove(); };
-          document.body.appendChild(ov);
+    var btn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px', '📎');
+    btn.id = 'ch-media-btn';
+    btn.title = 'Прикрепить фото или видео';
+
+    btn.onclick = function() {
+      var adm = P.role === 'admin';
+      var sel = list.previousElementSibling ? list.previousElementSibling.querySelector('select') : null;
+      var cid = adm ? (sel ? sel.value : '') : I;
+      if (!cid) return alert('Сначала выберите бренд сверху');
+
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'image/*,video/*';
+      inp.onchange = function(e) {
+        var f = e.target.files.item(0);
+        if (!f) return;
+        if (f.size > 50 * 1024 * 1024) return alert('Файл больше 50 МБ — для тяжёлых видео воспользуйтесь Телеграммом.');
+        btn.textContent = '⏳';
+        var isVid = f.type.indexOf('video') === 0;
+        var ext = f.name.split('.').pop() || (isVid ? 'mp4' : 'jpg');
+        var fname = 'chat_' + Date.now() + '.' + ext;
+
+        var x = new XMLHttpRequest();
+        x.open('POST', U + '/storage/v1/object/labels/' + fname, true);
+        x.setRequestHeader('apikey', K);
+        x.setRequestHeader('Authorization', 'Bearer ' + (T || K));
+        x.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
+        x.onload = function() {
+          btn.textContent = '📎';
+          if (x.status >= 200 && x.status < 300) {
+            var pubUrl = U + '/storage/v1/object/public/labels/' + fname;
+            var uName = localStorage.getItem('wms_uname');
+            var tag = '[MEDIA:' + (isVid ? 'vid' : 'img') + '|' + pubUrl + ']';
+            q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: uName ? (uName + ' • ' + P.company_name) : P.company_name, is_admin: adm, text: tag }, function() {});
+          } else {
+            alert('Ошибка загрузки файла. Проверьте bucket labels в Supabase!');
+          }
         };
-        b.appendChild(im);
-      } else if (txt.indexOf('[FILE:') === 0) {
-        b.dataset.mediaDone = '1';
-        var endIdx = txt.indexOf(']');
-        var fName = txt.slice(6, endIdx);
-        var href = txt.slice(endIdx + 1);
-        b.textContent = '';
-        var a = mk('a', 'color:inherit;font-weight:600;text-decoration:underline;display:flex;align-items:center;gap:6px', '📄 ' + fName);
-        a.href = href;
-        a.download = fName;
-        b.appendChild(a);
-      }
-    });
-  }
-
-  function initChatMedia() {
-    var list = document.getElementById('ch-list');
-    if (!list) return;
-    renderMediaMessages();
-
-    var ft = list.parentElement ? list.parentElement.lastElementChild : null;
-    if (!ft || document.getElementById('ch-clip-btn')) return;
-
-    // Удаляем старую нерабочую кнопку скрепки, если она осталась
-    Array.from(ft.querySelectorAll('button')).forEach(function(btn) {
-      if (btn.textContent.indexOf('📎') !== -1) btn.remove();
-    });
-
-    var fileInp = mk('input', 'display:none');
-    fileInp.type = 'file';
-    fileInp.accept = 'image/*,.pdf,.xlsx,.xls,.doc,.docx';
-    fileInp.onchange = function() {
-      if (fileInp.files && fileInp.files[0]) {
-        compressAndSend(fileInp.files[0]);
-        fileInp.value = '';
-      }
+        x.send(f);
+      };
+      inp.click();
     };
 
-    var clipBtn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px', '📎');
-    clipBtn.id = 'ch-clip-btn';
-    clipBtn.type = 'button';
-    clipBtn.title = 'Прикрепить фото или документ';
-    clipBtn.onclick = function(e) {
-      e.preventDefault();
+    var emBtn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px', '😊');
+    emBtn.title = 'Смайлики';
+
+    var pop = mk('div', 'display:none;position:absolute;bottom:52px;left:10px;background:#0f172a;border:1px solid #475569;border-radius:12px;padding:8px;grid-template-columns:repeat(6,1fr);gap:4px;z-index:99999;box-shadow:0 8px 20px rgba(0,0,0,.45)');
+    new Array('👍', '✅', '📦', '🚚', '🙏', '🔥', '👋', '❤️', '👌', '😂', '🤝', '⚡', '🎉', '👀', '❗', '❓', '📸', '🏷️').forEach(function(em) {
+      var eb = mk('button', 'background:transparent;border:none;font-size:18px;padding:4px;border-radius:6px;cursor:pointer', em);
+      eb.onmouseover = function() { eb.style.background = '#334155'; };
+      eb.onmouseout = function() { eb.style.background = 'transparent'; };
+      eb.onclick = function(e) {
+        e.stopPropagation();
+        if (inpMsg) { inpMsg.value += em; inpMsg.focus(); }
+      };
+      pop.appendChild(eb);
+    });
+
+    emBtn.onclick = function(e) {
       e.stopPropagation();
-      fileInp.click();
+      pop.style.display = pop.style.display === 'none' ? 'grid' : 'none';
     };
+    document.addEventListener('click', function() { pop.style.display = 'none'; });
 
-    ft.insertBefore(fileInp, ft.firstChild);
-    ft.insertBefore(clipBtn, ft.firstChild);
+    ft.parentElement.appendChild(pop);
+    ft.insertBefore(emBtn, ft.firstChild);
+    ft.insertBefore(btn, ft.firstChild);
   }
 
-  setInterval(initChatMedia, 400);
-})();n;n(function() {
+  new MutationObserver(function() { attachTools(); renderMedia(); }).observe(document.body, { childList: true, subtree: true });
+  setInterval(function() { attachTools(); renderMedia(); }, 500);
+})();
+;
+(function() {
+  var PROXY_URL = 'https://' + 'ai.ff-sklad24' + '.ru';
+  var aiMode = false;
+  var chatLog = [];
+
+  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
+
+  function buildContext(cb) {
+    var adm = P && P.role === 'admin';
+    var items = (typeof L !== 'undefined' ? L : []).filter(function(p) { return adm || p.client_id === I; });
+    var stockTxt = items.length
+      ? items.map(function(p) { return '- ' + (p.profiles ? p.profiles.company_name + ': ' : '') + p.name + ' [арт.' + p.article + '], цвет: ' + (p.color || '-') + ', размер: ' + (p.size || '-') + ', ячейка: ' + (p.location || '-') + ', остаток: ' + p.quantity + ' шт.'; }).join('\n')
+      : 'Товаров на складе пока нет.';
+
+    var ordPath = adm ? '/rest/v1/orders?order=created_at.desc&limit=15' : '/rest/v1/orders?client_id=eq.' + I + '&order=created_at.desc&limit=10';
+    window.q(ordPath, 'GET', null, function(e, d) {
+      var ordTxt = (d && d.length)
+        ? d.map(function(o) { return '- [' + o.brand_name + '] ' + o.mp + ': ' + o.items + ' (статус: ' + o.status + ')'; }).join('\n')
+        : 'Активных заявок нет.';
+
+      var sys = 'Ты — умный, дружелюбный и профессиональный ИИ-ассистент системы управления складом (WMS Фулфилмент). ' +
+        'Отвечай на русском языке чётко, по делу, как опытный управляющий фулфилментом и эксперт по Wildberries и Ozon. ' +
+        'Текущий пользователь: ' + P.company_name + ' (роль: ' + (adm ? 'Администратор склада' : 'Клиент') + ').\n\n' +
+        'АКТУАЛЬНЫЕ ОСТАТКИ НА СКЛАДЕ:\n' + stockTxt + '\n\n' +
+        'ЗАЯВКИ НА ОТГРУЗКУ:\n' + ordTxt;
+      cb(sys);
+    });
+  }
+
+  function askRealAI(userText, cb) {
+    buildContext(function(sysPrompt) {
+      chatLog.push({ role: 'user', content: userText });
+      if (chatLog.length > 10) chatLog = chatLog.slice(-10);
+
+      var msgs = [{ role: 'system', content: sysPrompt }].concat(chatLog);
+      var x = new XMLHttpRequest();
+      x.open('POST', PROXY_URL, true);
+      x.setRequestHeader('Content-Type', 'application/json');
+      x.onload = function() {
+        var d = null; try { d = JSON.parse(x.responseText); } catch (er) {}
+        var ans = d && d.choices && d.choices.length && d.choices[0].message ? d.choices[0].message.content : '';
+        if (ans) {
+          chatLog.push({ role: 'assistant', content: ans });
+          cb(ans);
+        } else {
+          var errInfo = (d && d.error && d.error.message) ? d.error.message : ('Код ' + x.status);
+          cb('⚠️ Ошибка нейросети: ' + errInfo);
+        }
+      };
+      x.onerror = function() { cb('⚠️ Нет связи с сервером нейросети. Проверьте интернет.'); };
+      x.send(JSON.stringify({ model: 'openrouter/free', messages: msgs }));
+    });
+  }
+
+  function pushMsg(txt, isUser) {
+    var aiList = document.getElementById('ai-chat-list');
+    if (!aiList) return null;
+    var row = mk('div', 'margin-bottom:8px;display:flex;flex-direction:column;align-items:' + (isUser ? 'flex-end' : 'flex-start'));
+    var bubble = mk('div', 'max-width:88%;padding:9px 12px;border-radius:12px;font-size:13px;line-height:1.45;white-space:pre-line;' + (isUser ? 'background:#0284c7;color:#fff' : 'background:#0f172a;border:1px solid #38bdf8;color:#f8fafc'), txt);
+    row.append(bubble, mk('div', 'font-size:10px;opacity:.75;margin-top:2px;font-weight:600;color:' + (isUser ? 'inherit' : '#38bdf8'), isUser ? 'Вы -> ИИ' : '🧠 Нейросеть склада'));
+    aiList.appendChild(row);
+    aiList.scrollTop = aiList.scrollHeight;
+    return bubble;
+  }
+
+  function init() {
+    var list = document.getElementById('ch-list');
+    if (!list || document.getElementById('ai-bot-btn')) return;
+
+    var ft = list.nextElementSibling;
+    if (!ft) return;
+    var inp = ft.querySelector('input');
+    var snd = ft.lastElementChild;
+
+    var aiList = mk('div', 'display:none;flex:1;padding:12px;overflow-y:auto');
+    aiList.id = 'ai-chat-list';
+    list.parentElement.insertBefore(aiList, list);
+    pushMsg('🧠 Живая нейросеть на связи! Я вижу все остатки, клиентов и заявки. Спрашивайте что угодно (нажмите 🤖 ещё раз, чтобы вернуться в обычный чат).', false);
+
+    var bar = mk('div', 'display:none;gap:4px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap;align-items:center');
+    ['📊 Анализ склада', '✉️ Написать клиенту', '📦 Советы по WB/Ozon'].forEach(function(chip) {
+      var cb = mk('button', 'background:#1e293b;color:#38bdf8;border:1px solid #334155;padding:4px 8px;border-radius:12px;font-size:11.5px;cursor:pointer', chip);
+      cb.onclick = function() {
+        var qTxt = chip.slice(2).trim();
+        if (qTxt === 'Написать клиенту') qTxt = 'Посмотри остатки и напиши вежливое сообщение клиенту, какие товары у него заканчиваются и пора привезти на склад.';
+        if (qTxt === 'Анализ склада') qTxt = 'Сделай полный разбор текущих остатков на складе и активных заявок.';
+        pushMsg(qTxt, true);
+        var wait = pushMsg('⏳ Думаю и анализирую данные склада...', false);
+        askRealAI(qTxt, function(ans) { if (wait) wait.textContent = ans; });
+      };
+      bar.appendChild(cb);
+    });
+    ft.parentElement.insertBefore(bar, ft);
+
+    var aiBtn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700', '🤖');
+    aiBtn.id = 'ai-bot-btn';
+    aiBtn.title = 'Переключить режим: Чат с человеком / Нейросеть';
+
+    aiBtn.onclick = function(e) {
+      e.stopPropagation();
+      aiMode = !aiMode;
+      aiBtn.style.background = aiMode ? '#0284c7' : '#334155';
+      bar.style.display = aiMode ? 'flex' : 'none';
+      list.style.display = aiMode ? 'none' : 'block';
+      aiList.style.display = aiMode ? 'block' : 'none';
+      inp.placeholder = aiMode ? 'Спросите нейросеть о чём угодно...' : 'Сообщение...';
+      if (aiMode) aiList.scrollTop = aiList.scrollHeight;
+    };
+
+    var handleAiSend = function(e) {
+      if (!aiMode) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      var txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      pushMsg(txt, true);
+      var wait = pushMsg('⏳ Думаю...', false);
+      askRealAI(txt, function(ans) { if (wait) wait.textContent = ans; });
+    };
+
+    snd.addEventListener('click', handleAiSend, true);
+    inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') handleAiSend(e); }, true);
+    ft.insertBefore(aiBtn, ft.firstChild);
+  }
+
+  setInterval(init, 500);
+})();
+;
+(function() {
   var selBrand = '', lastHash = '';
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -1383,7 +1255,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(init, 700);
   setInterval(syncClients, 5000);
-})();n;n(function() {
+})();
+;
+(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openNotes() {
@@ -1469,7 +1343,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(init, 600);
   init();
-})();n;n(function() {
+})();
+;
+(function() {
   var st = document.createElement('style');
   st.textContent =
     'body>div:first-child{position:sticky!important;top:0!important;z-index:990!important;background:rgba(2,6,23,0.84)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;border-bottom:1px solid rgba(255,255,255,0.12)!important;box-shadow:0 4px 20px rgba(0,0,0,0.25)!important}' +
@@ -1590,7 +1466,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   setInterval(updateUI, 450);
   setInterval(syncOrders, 5000);
   syncOrders();
-})();n;n(function() {
+})();
+;
+(function() {
   var lastMsgId = '', lastOrdCount = -1;
 
   function beep() {
@@ -1661,7 +1539,9 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 
   setInterval(checkUpdates, 5000);
   setTimeout(checkUpdates, 1500);
-})();n;n(function() {
+})();
+;
+(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openImport() {
@@ -1724,248 +1604,246 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
       searchInp.parentNode.insertBefore(ib, searchInp.nextSibling);
     }
   }, 500);
-})();n;n(function() {
+})();
+
+;
+(function() {
   var DEF_PRICE = [
-    ['Забор груза (короб)', 150],
-    ['Приёмка и пересчёт (шт)', 5],
-    ['Проверка на брак (шт)', 10],
-    ['Упаковка в БОПП-пакет (шт)', 18],
-    ['Маркировка ЧЗ / WB (шт)', 7],
-    ['Сборка и отгрузка короба', 120],
-    ['Хранение (короб / сутки)', 35]
+    { name: 'Приёмка и пересчёт (шт.)', price: 10 },
+    { name: 'Упаковка в пакет + маркировка (шт.)', price: 25 },
+    { name: 'Упаковка в пупырку / стретч (шт.)', price: 35 },
+    { name: 'Коробка 60×40×40 + маркировка (шт.)', price: 80 },
+    { name: 'Хранение (паллетоместо / сутки)', price: 50 }
   ];
+  var PRICES = DEF_PRICE.slice();
+  var TX_LIST = [];
 
-  function getPrices() {
-    try {
-      var saved = JSON.parse(localStorage.getItem('wms_prices') || 'null');
-      return (saved && saved.length) ? saved : DEF_PRICE;
-    } catch (e) { return DEF_PRICE; }
-  }
+  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
+  function fmt(n) { return (n > 0 ? '+' : '') + n.toLocaleString('ru-RU') + ' ₽'; }
 
-  function mk(t, css, txt) {
-    var e = document.createElement(t);
-    if (css) e.style.cssText = css;
-    if (txt !== undefined) e.textContent = txt;
-    return e;
-  }
-
-  function openPriceEditor(onSave) {
-    var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px');
-    var box = mk('div', 'background:#1e293b;color:#fff;padding:20px;border-radius:14px;width:100%;max-width:420px;border:1px solid #475569');
-    box.appendChild(mk('h3', 'margin:0 0 12px;font-size:16px', '⚙️ Прайс-лист услуг'));
-
-    var listWrap = mk('div', 'display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto;margin-bottom:14px');
-    var prices = getPrices().map(function(p) { return [p[0], p[1]]; });
-
-    function renderRows() {
-      listWrap.innerHTML = '';
-      prices.forEach(function(item, idx) {
-        var row = mk('div', 'display:flex;gap:6px;align-items:center');
-        var nInp = mk('input', 'flex:1;padding:7px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px');
-        nInp.value = item[0];
-        nInp.oninput = function() { prices[idx][0] = nInp.value; };
-        var pInp = mk('input', 'width:75px;padding:7px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px');
-        pInp.type = 'number'; pInp.value = item[1];
-        pInp.oninput = function() { prices[idx][1] = Number(pInp.value) || 0; };
-        var del = mk('button', 'background:#dc2626;color:#fff;border:none;border-radius:6px;padding:7px 9px;cursor:pointer', '✕');
-        del.onclick = function() { prices.splice(idx, 1); renderRows(); };
-        row.append(nInp, pInp, del);
-        listWrap.appendChild(row);
-      });
-    }
-    renderRows();
-
-    var addBtn = mk('button', 'width:100%;padding:8px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;margin-bottom:10px;font-size:12.5px', '+ Добавить услугу');
-    addBtn.onclick = function() { prices.push(['Новая услуга', 50]); renderRows(); };
-
-    var saveBtn = mk('button', 'width:100%;padding:10px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px', 'Сохранить прайс');
-    saveBtn.onclick = function() {
-      localStorage.setItem('wms_prices', JSON.stringify(prices));
-      bg.remove();
-      if (onSave) onSave();
-    };
-    var clBtn = mk('button', 'width:100%;padding:7px;background:transparent;color:#94a3b8;border:none;cursor:pointer', 'Отмена');
-    clBtn.onclick = function() { bg.remove(); };
-
-    box.append(listWrap, addBtn, saveBtn, clBtn);
-    bg.appendChild(box);
-    document.body.appendChild(bg);
-  }
-
-  function openBillingModal() {
-    if (document.getElementById('wms-bill-modal') || typeof P === 'undefined' || !P) return;
-    var adm = P.role === 'admin';
-    var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99995;display:flex;align-items:center;justify-content:center;padding:16px');
-    bg.id = 'wms-bill-modal';
-    var box = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:540px;border:1px solid #475569;box-shadow:0 20px 45px rgba(0,0,0,.5)');
-
-    var top = mk('div', 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px');
-    top.appendChild(mk('h3', 'margin:0;font-size:17px', '💰 Биллинг и взаиморасчёты'));
-    if (adm) {
-      var prBtn = mk('button', 'background:#0284c7;color:#fff;border:none;padding:6px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600', '⚙️ Прайс-лист');
-      prBtn.onclick = function() { openPriceEditor(fillServiceSelect); };
-      top.appendChild(prBtn);
-    }
-    box.appendChild(top);
-
-    var balEl = mk('div', 'font-size:14px;font-weight:700;margin-bottom:14px;color:#38bdf8', 'Долг бренда: 0 ₽');
-    box.appendChild(balEl);
-
-    var clSel = mk('select', 'padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px;width:100%');
-    var srvSel = mk('select', 'flex:1;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
-
-    function fillServiceSelect() {
-      srvSel.innerHTML = '';
-      getPrices().forEach(function(item) {
-        srvSel.add(new Option(item[0] + ' — ' + item[1] + ' ₽', item[1]));
-      });
-    }
-    fillServiceSelect();
-
-    var histWrap = mk('div', 'max-height:220px;overflow-y:auto;margin:14px 0;border-top:1px solid #334155;padding-top:10px');
-
-    function loadHistory(cid) {
-      if (!cid) return;
-      histWrap.innerHTML = '<div style="opacity:.6;text-align:center;font-size:12.5px">Загрузка...</div>';
-      q('/rest/v1/billing_ops?client_id=eq.' + cid + '&order=created_at.desc&limit=50', 'GET', null, function(err, rows) {
-        if (err) {
-          histWrap.innerHTML = '<div style="color:#f87171;font-size:12px">Ошибка базы: ' + err + '</div>';
-          return;
-        }
-        histWrap.innerHTML = '';
-        var debt = 0;
-        (rows || []).forEach(function(r) {
-          var amt = Number(r.amount) || 0;
-          debt += (r.op_type === 'pay' ? -amt : amt);
-        });
-        balEl.textContent = 'Долг бренда: ' + debt.toLocaleString('ru-RU') + ' ₽';
-        balEl.style.color = debt > 0 ? '#f87171' : '#34d399';
-
-        if (!rows || !rows.length) {
-          histWrap.appendChild(mk('div', 'opacity:.6;text-align:center;font-size:12.5px;padding:12px 0', 'Операций по бренду пока нет'));
-          return;
-        }
-
-        rows.forEach(function(r) {
-          var isPay = r.op_type === 'pay';
-          var row = mk('div', 'display:flex;justify-content:space-between;align-items:center;padding:7px 8px;border-bottom:1px solid #33415566;font-size:12.5px');
-          var left = mk('div', '');
-          left.appendChild(mk('div', 'font-weight:600', (isPay ? '✅ Оплата: ' : '🧾 ') + r.title));
-          left.appendChild(mk('div', 'font-size:11px;opacity:.65', new Date(r.created_at).toLocaleString('ru-RU')));
-          var right = mk('div', 'display:flex;align-items:center;gap:8px');
-          right.appendChild(mk('span', 'font-weight:700;color:' + (isPay ? '#34d399' : '#fbbf24'), (isPay ? '-' : '+') + r.amount + ' ₽'));
-          if (adm) {
-            var delB = mk('button', 'background:none;border:none;color:#f87171;cursor:pointer;font-size:12px', '🗑️');
-            delB.onclick = function() {
-              if (!confirm('Удалить запись?')) return;
-              q('/rest/v1/billing_ops?id=eq.' + r.id, 'DELETE', null, function() { loadHistory(cid); });
-            };
-            right.appendChild(delB);
-          }
-          row.append(left, right);
-          histWrap.appendChild(row);
-        });
-      });
-    }
-
-    if (adm) {
-      var formBox = mk('div', 'display:flex;flex-direction:column;gap:8px;background:#0f172a88;padding:12px;border-radius:10px;border:1px solid #334155');
-      var row1 = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:8px');
-      var typeSel = mk('select', 'padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
-      typeSel.add(new Option('➕ Списать за услугу', 'charge'));
-      typeSel.add(new Option('💵 Принять оплату', 'pay'));
-      row1.append(clSel, typeSel);
-
-      var row2 = mk('div', 'display:flex;gap:8px');
-      var qtyInp = mk('input', 'width:70px;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
-      qtyInp.type = 'number'; qtyInp.min = '1'; qtyInp.value = '1';
-      row2.append(srvSel, qtyInp);
-
-      var row3 = mk('div', 'display:flex;gap:8px');
-      var descInp = mk('input', 'flex:1;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px');
-      var sumInp = mk('input', 'width:90px;padding:9px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px;font-weight:700');
-      sumInp.type = 'number';
-      var goBtn = mk('button', 'padding:9px 14px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px', 'Провести');
-      row3.append(descInp, sumInp, goBtn);
-
-      function recalc() {
-        var isPay = typeSel.value === 'pay';
-        srvSel.style.display = isPay ? 'none' : 'block';
-        qtyInp.style.display = isPay ? 'none' : 'block';
-        if (isPay) {
-          descInp.value = 'Оплата от клиента';
-          if (!sumInp.value || sumInp.dataset.auto === '1') { sumInp.value = '1000'; sumInp.dataset.auto = '1'; }
-        } else {
-          var optText = srvSel.options[srvSel.selectedIndex] ? srvSel.options[srvSel.selectedIndex].text.split(' — ')[0] : 'Услуга';
-          var qVal = Math.max(1, Number(qtyInp.value) || 1);
-          descInp.value = optText + ' × ' + qVal;
-          sumInp.value = (Number(srvSel.value) || 0) * qVal;
-          sumInp.dataset.auto = '1';
-        }
+  function syncBilling(cb) {
+    if (typeof q !== 'function' || typeof P === 'undefined' || !P) return;
+    q('/rest/v1/history?product_info=eq.__PRICE__&order=created_at.desc&limit=1', 'GET', null, function(e, pr) {
+      if (!e && pr && pr.length) {
+        try { PRICES = JSON.parse(pr[0].action); } catch (er) {}
       }
-      sumInp.oninput = function() { delete sumInp.dataset.auto; };
-      typeSel.onchange = recalc;
-      srvSel.onchange = recalc;
-      qtyInp.oninput = recalc;
-      recalc();
+      var path = P.role === 'admin'
+        ? '/rest/v1/history?product_info=eq.__BILL__&order=created_at.desc&limit=300'
+        : '/rest/v1/history?client_id=eq.' + I + '&product_info=eq.__BILL__&order=created_at.desc&limit=200';
+      q(path, 'GET', null, function(e2, d) {
+        if (!e2 && d) {
+          TX_LIST = d.map(function(row) {
+            var p = (row.action || '').split('|');
+            return { id: row.id, cid: row.client_id, dt: row.created_at, type: p[0], amount: parseFloat(p[1]) || 0, note: p.slice(2).join('|') };
+          });
+        }
+        updateHeaderBadge();
+        if (cb) cb();
+      });
+    });
+  }
 
-      goBtn.onclick = function(ev) {
-        ev.preventDefault();
-        var cid = clSel.value;
-        var amt = Number(sumInp.value) || 0;
-        var title = descInp.value.trim() || 'Операция';
-        if (!cid) { alert('Выберите клиента в выпадающем списке!'); return; }
-if (amt <= 0) { alert('Укажите сумму больше 0 ₽!'); return; }
-goBtn.disabled = true;
-goBtn.textContent = '...';
-q('/rest/v1/billing_ops', 'POST', {
-client_id: cid,
-op_type: typeSel.value,
-title: title,
-amount: amt
-}, function(err) {
-goBtn.disabled = false;
-goBtn.textContent = 'Провести';
-if (err) {
-alert('Ошибка сохранения операции: ' + err);
-} else {
-loadHistory(cid);
-}
+  function getBalance(cid) {
+    return TX_LIST.filter(function(t) { return t.cid === cid; }).reduce(function(s, t) { return s + t.amount; }, 0);
+  }
+
+  function updateHeaderBadge() {
+    var btn = document.getElementById('wms-bill-btn');
+    if (!btn || typeof P === 'undefined' || !P) return;
+    if (P.role === 'admin') {
+      var totalDebt = TX_LIST.reduce(function(s, t) { return s + t.amount; }, 0);
+      btn.textContent = '💰 Биллинг (' + totalDebt.toLocaleString('ru-RU') + ' ₽)';
+    } else {
+      var bal = getBalance(I);
+      btn.textContent = '💰 Баланс: ' + fmt(bal);
+      btn.style.background = bal < 0 ? 'linear-gradient(135deg,#e11d48,#be123c)' : '';
+    }
+  }
+
+  function openPriceEditor(onSaved) {
+    var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px;z-index:100001');
+    var box = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:460px;max-height:85vh;display:flex;flex-direction:column;border:1px solid #475569');
+    box.appendChild(mk('h3', 'margin:0 0 12px', '📋 Прайс-лист услуг склада'));
+
+    var list = mk('div', 'overflow-y:auto;flex:1;margin-bottom:10px');
+    var rowsInp = [];
+
+    function addRow(nm, pr) {
+      var r = mk('div', 'display:flex;gap:6px;margin-bottom:6px;align-items:center');
+      var iName = mk('input', 'flex:1;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px');
+      iName.value = nm; iName.placeholder = 'Название услуги';
+      var iPrice = mk('input', 'width:80px;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12.5px;text-align:right');
+      iPrice.type = 'number'; iPrice.value = pr;
+      var del = mk('button', 'background:#be123c;color:#fff;border:none;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:11px', '🗑️');
+      del.onclick = function() { r.remove(); rowsInp = rowsInp.filter(function(x) { return x.r !== r; }); };
+      r.append(iName, iPrice, del);
+      list.appendChild(r);
+      rowsInp.push({ r: r, iName: iName, iPrice: iPrice });
+    }
+
+    PRICES.forEach(function(it) { addRow(it.name, it.price); });
+
+    var addLine = mk('button', 'width:100%;padding:7px;background:#334155;color:#38bdf8;border:1px dashed #475569;border-radius:8px;cursor:pointer;font-size:12px;margin-bottom:10px', '➕ Добавить услугу в прайс');
+    addLine.onclick = function() { addRow('', 0); };
+
+    var sv = mk('button', 'width:100%;padding:10px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin-bottom:6px', '💾 Сохранить прайс-лист');
+    sv.onclick = function() {
+      var next = [];
+      rowsInp.forEach(function(x) {
+        var n = x.iName.value.trim();
+        if (n) next.push({ name: n, price: parseFloat(x.iPrice.value) || 0 });
+      });
+      PRICES = next;
+      q('/rest/v1/history', 'POST', { client_id: I, product_info: '__PRICE__', action: JSON.stringify(next) }, function() {
+        bg.remove(); if (onSaved) onSaved();
+      });
+    };
+
+    var cl = mk('button', 'width:100%;padding:7px;background:transparent;color:#94a3b8;border:none;cursor:pointer', 'Отмена');
+    cl.onclick = function() { bg.remove(); };
+    box.append(list, addLine, sv, cl); bg.appendChild(box); document.body.appendChild(bg);
+  }
+
+  function openBilling() {
+    syncBilling(function() {
+      var adm = P.role === 'admin';
+      var bg = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99999');
+      var box = mk('div', 'background:#1e293b;color:#fff;padding:22px;border-radius:16px;width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;border:1px solid #475569');
+
+      var top = mk('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px');
+      top.appendChild(mk('h3', 'margin:0;font-size:16px', adm ? '💰 Биллинг и взаиморасчёты' : '💰 Баланс и прайс-лист'));
+
+      if (adm) {
+        var prB = mk('button', 'background:#0284c7;color:#fff;border:none;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:12px', '📋 Прайс-лист');
+        prB.onclick = function() { bg.remove(); openPriceEditor(openBilling); };
+        top.appendChild(prB);
+      }
+      box.appendChild(top);
+
+      var clients = window.C || [];
+      var cMap = {}; clients.forEach(function(c) { cMap[c.id] = c.company_name; });
+
+      if (adm) {
+        if (clients.length) {
+          var balStrip = mk('div', 'display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px');
+          clients.forEach(function(c) {
+            var b = getBalance(c.id);
+            var col = b < 0 ? '#f43f5e' : (b > 0 ? '#10b981' : '#94a3b8');
+            var pill = mk('div', 'padding:6px 10px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:12px;white-space:nowrap');
+            pill.innerHTML = '<b>' + c.company_name + ':</b> <span style="color:' + col + ';font-weight:700">' + fmt(b) + '</span>';
+            balStrip.appendChild(pill);
+          });
+          box.appendChild(balStrip);
+
+          var form = mk('div', 'background:#0f172a;padding:12px;border-radius:12px;border:1px solid #334155;margin-bottom:12px');
+          var row1 = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px');
+          var selC = mk('select', 'padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px');
+          clients.forEach(function(c) { selC.add(new Option(c.company_name, c.id)); });
+
+          var selOp = mk('select', 'padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px');
+          selOp.add(new Option('➖ Списать за услугу', 'CHARGE'));
+          selOp.add(new Option('➕ Зачислить оплату', 'PAY'));
+          row1.append(selC, selOp);
+
+          var row2 = mk('div', 'display:flex;gap:6px;margin-bottom:6px');
+          var selSrv = mk('select', 'flex:1;padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12px');
+          PRICES.forEach(function(p, idx) { selSrv.add(new Option(p.name + ' — ' + p.price + ' ₽', idx)); });
+          selSrv.add(new Option('Своя сумма / комментарий', 'CUSTOM'));
+
+          var qtyInp = mk('input', 'width:68px;padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px;text-align:center');
+          qtyInp.type = 'number'; qtyInp.value = '1'; qtyInp.min = '1'; qtyInp.title = 'Количество единиц';
+          row2.append(selSrv, qtyInp);
+
+          var row3 = mk('div', 'display:flex;gap:6px');
+          var noteInp = mk('input', 'flex:1;padding:8px;border-radius:8px;background:#1e293b;color:#fff;border:1px solid #475569;font-size:12.5px');
+          noteInp.placeholder = 'Комментарий (например: Поставка WB 120 шт.)';
+          var sumInp = mk('input', 'width:95px;padding:8px;border-radius:8px;background:#1e293b;color:#38bdf8;font-weight:700;border:1px solid #475569;font-size:13px;text-align:right');
+          sumInp.type = 'number'; sumInp.placeholder = 'Сумма ₽';
+
+          function recalc() {
+            if (selOp.value === 'PAY') {
+              selSrv.style.display = 'none'; qtyInp.style.display = 'none';
+              noteInp.placeholder = 'Оплата по счёту / перевод';
+              return;
+            }
+            selSrv.style.display = 'block'; qtyInp.style.display = 'block';
+            if (selSrv.value !== 'CUSTOM') {
+              var prObj = PRICES[parseInt(selSrv.value)] || { name: '', price: 0 };
+              var qv = parseInt(qtyInp.value) || 0;
+              sumInp.value = prObj.price * qv;
+              noteInp.value = prObj.name + ' × ' + qv;
+            }
+          }
+          selOp.onchange = recalc; selSrv.onchange = recalc; qtyInp.oninput = recalc;
+          recalc();
+
+          var addTx = mk('button', 'padding:8px 14px;background:#059669;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;font-size:12.5px', 'Провести');
+          addTx.onclick = function() {
+            var rawSum = Math.abs(parseFloat(sumInp.value) || 0);
+            if (!rawSum) return alert('Укажите сумму операции!');
+var finalSum = selOp.value === 'CHARGE' ? -rawSum : rawSum;
+var txt = (noteInp.value.trim() || (selOp.value === 'CHARGE' ? 'Услуги склада' : 'Пополнение баланса'));
+q('/rest/v1/history', 'POST', { client_id: selC.value, product_info: 'BILL', action: selOp.value + '|' + finalSum + '|' + txt }, function() {
+bg.remove(); openBilling();
 });
 };
-formBox.append(row1, row2, row3);
-box.appendChild(formBox);
-q('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name', 'GET', null, function(e, d) {
-if (e || !d || !d.length) return;
-clSel.innerHTML = '';
-d.forEach(function(c) { clSel.add(new Option(c.company_name, c.id)); });
-clSel.onchange = function() { loadHistory(clSel.value); };
-loadHistory(clSel.value);
-});
+row3.append(noteInp, sumInp, addTx);
+form.append(row1, row2, row3);
+box.appendChild(form);
+}
 } else {
-loadHistory(I);
+var myBal = getBalance(I);
+var bCard = mk('div', 'padding:12px 14px;border-radius:12px;background:#0f172a;border:1px solid #334155;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center');
+bCard.innerHTML = 'Текущий баланс взаиморасчётов:' + fmt(myBal) + '';
+box.appendChild(bCard);
+var prDet = mk('details', 'margin-bottom:10px;background:#0f172a;padding:8px 12px;border-radius:10px;border:1px solid #334155;font-size:12.5px');
+var sumEl = mk('summary', 'cursor:pointer;font-weight:600;color:#38bdf8', '📋 Посмотреть актуальный прайс-лист склада');
+prDet.appendChild(sumEl);
+PRICES.forEach(function(p) {
+var pRow = mk('div', 'display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #1e293b');
+pRow.append(mk('span', '', p.name), mk('b', '', p.price + ' ₽'));
+prDet.appendChild(pRow);
+});
+box.appendChild(prDet);
 }
-box.appendChild(histWrap);
-var clBtn = mk('button', 'width:100%;padding:11px;background:#4f46e5;color:#fff;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:13.5px', 'Закрыть');
-clBtn.onclick = function() { bg.remove(); };
-box.appendChild(clBtn);
-bg.appendChild(box);
-document.body.appendChild(bg);
+var list = mk('div', 'overflow-y:auto;flex:1;font-size:12.5px');
+if (!TX_LIST.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;padding:20px 0', 'Операций по балансу пока нет'));
+TX_LIST.forEach(function(t) {
+var row = mk('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #334155');
+var left = mk('div', 'flex:1');
+var dt = new Date(t.dt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+var brandTag = adm ? ('[' + (cMap[t.cid] || 'Клиент') + '] ') : '';
+left.append(mk('div', 'font-weight:600', brandTag + t.note), mk('div', 'font-size:11px;opacity:.6', dt));
+var right = mk('div', 'display:flex;align-items:center;gap:8px;white-space:nowrap');
+var amtEl = mk('b', 'color:' + (t.amount < 0 ? '#f43f5e' : '#10b981'), fmt(t.amount));
+right.appendChild(amtEl);
+if (adm) {
+var dB = mk('button', 'background:#be123c;color:#fff;border:none;padding:3px 7px;border-radius:6px;cursor:pointer;font-size:11px', '🗑️');
+dB.onclick = function() {
+if (!confirm('Удалить эту финансовую операцию?')) return;
+q('/rest/v1/history?id=eq.' + t.id, 'DELETE', null, function() { bg.remove(); openBilling(); });
+};
+right.appendChild(dB);
 }
-function injectBillingBtn() {
+row.append(left, right);
+list.appendChild(row);
+});
+var cl = mk('button', 'width:100%;margin-top:12px;padding:9px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer', 'Закрыть');
+cl.onclick = function() { bg.remove(); };
+box.append(list, cl); bg.appendChild(box); document.body.appendChild(bg);
+});
+}
+setInterval(function() {
 if (typeof P === 'undefined' || !P) return;
 var hd = document.querySelector('body>div:first-child>div');
-if (!hd) return;
-Array.from(hd.querySelectorAll('button')).forEach(function(b) {
-if (b.textContent && b.textContent.indexOf('Биллинг') !== -1 && b.id !== 'wms-bill-btn') {
-b.remove();
+if (hd && !document.getElementById('wms-bill-btn')) {
+var b = mk('button', 'background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', P.role === 'admin' ? '💰 Биллинг' : '💰 Баланс');
+b.id = 'wms-bill-btn';
+b.onclick = openBilling;
+hd.insertBefore(b, hd.firstChild);
+syncBilling();
 }
-});
-if (document.getElementById('wms-bill-btn')) return;
-var btn = mk('button', 'background:#d97706;color:#fff;border:none;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600', '💰 Биллинг');
-btn.id = 'wms-bill-btn';
-btn.onclick = openBillingModal;
-hd.insertBefore(btn, hd.firstChild);
-}
-setInterval(injectBillingBtn, 800);
-})();n;n
+}, 600);
+setInterval(syncBilling, 8000);
+})();
+;
