@@ -1359,10 +1359,10 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
       if (!finished) {
         finished = true;
         ctrl.abort();
-        bubble.textContent = '⚠️ Сервер ИИ не ответил за 7.5 секунд. Отправь запрос повторно.';
+        bubble.textContent = '⚠️ Сервер ИИ не ответил за 15 секунд, отправь запрос повторно.';
         aiHistoryHtml = listEl.innerHTML;
       }
-    }, 7500);
+    }, 15000);
 
     function finish(text) {
       if (finished) return;
@@ -1446,7 +1446,7 @@ return finish(finalMsg + '\n(Обновите страницу, если мен�
 chatDialog.push({ role: 'assistant', content: ans.trim() });
 finish(ans.trim());
 } catch (err) {
-finish(err.name === 'AbortError' ? '⚠️ Таймаут ответа (7.5 сек), повторите запрос.' : ('⚠️ Ошибка: ' + (err.message || err)));
+finish(err.name === 'AbortError' ? '⚠️ Таймаут ответа (15 сек), повторите запрос.' : ('⚠️ Ошибка: ' + (err.message || err)));
 }
 }
 function sendAiMessageFromInput(list, inp) {
