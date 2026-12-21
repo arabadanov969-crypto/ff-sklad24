@@ -1254,15 +1254,8 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 })();
 ;
 (function() {
-  var aiHistoryHtml = '';
-  var chatDialog = [];
-
-  function mk(t, css, txt) {
-    var e = document.createElement(t);
-    if (css) e.style.cssText = css;
-    if (txt !== undefined) e.textContent = txt;
-    return e;
-  }
+  var aiHistoryHtml = '', chatDialog = [];
+  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function tryFetch(tables, idx, isAdm, cb) {
     if (idx >= tables.length) return cb([], null);
@@ -1285,105 +1278,54 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     return row;
   }
 
-  function executeWarehouseCommand(qLow, isAdm, prodTable, prods, bubble, listEl) {
-    var numMatch = qLow.match(/(\d+)/);
-    var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow);
-    var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow);
-
-    if (isAdm && prodTable && numMatch && (isAdd || isSub)) {
-      var delta = parseInt(numMatch[1], 10);
-      var targetProd = prods.find(function(p) {
-        var nm = String(p.name || p.title || p.sku || '').toLowerCase();
-        return nm && qLow.indexOf(nm) !== -1;
-      }) || (prods.length === 1 ? prods[0] : null);
-
-      if (targetProd) {
-        var qtyKey = ('qty' in targetProd) ? 'qty' : (('quantity' in targetProd) ? 'quantity' : (('stock' in targetProd) ? 'stock' : 'count'));
-        var curVal = Number(targetProd[qtyKey]) || 0;
-        var nextVal = isAdd ? (curVal + delta) : Math.max(0, curVal - delta);
-        var patchObj = {};
-        patchObj[qtyKey] = nextVal;
-
-        q('/rest/v1/' + prodTable + '?id=eq.' + targetProd.id, 'PATCH', patchObj, function(err) {
-          if (err) {
-            bubble.textContent = '⚠️ Не удалось обновить остаток: ' + err;
-          } else {
-            var pName = targetProd.name || targetProd.title || targetProd.sku || 'Товар';
-            bubble.textContent = '✅ Готово! Остаток товара «' + pName + '» обновлён в базе:\n' + curVal + ' шт. → ' + nextVal + ' шт. (' + (isAdd ? '+' : '-') + delta + ' шт.).';
-          }
-          aiHistoryHtml = listEl.innerHTML;
-        });
-        return true;
-      }
-    }
-    return false;
-  }
-
   function runWarehouseAI(queryText, listEl) {
-    var qRaw = (queryText || '').trim();
-    var qLow = qRaw.toLowerCase();
+    var qRaw = (queryText || '').trim(), qLow = qRaw.toLowerCase();
     var bubble = appendAiMsg(listEl, '🧠 Думаю...', false);
     var isAdm = typeof P !== 'undefined' && P && P.role === 'admin';
 
     tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(prods, prodTable) {
       tryFetch(['requests', 'orders', 'tasks', 'shipments'], 0, isAdm, function(ords) {
-        if (executeWarehouseCommand(qLow, isAdm, prodTable, prods, bubble, listEl)) return;
+        var numMatch = qLow.match(/(\d+)/);
+        var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow);
+        var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow);
+        if (isAdm && prodTable && numMatch && (isAdd || isSub)) {
+          var delta = parseInt(numMatch[1], 10);
+          var targetProd = prods.find(function(p) { var nm = String(p.name || p.title || p.sku || '').toLowerCase(); return nm && qLow.indexOf(nm) !== -1; }) || (prods.length === 1 ? prods[0] : null);
+          if (targetProd) {
+            var qtyKey = ('qty' in targetProd) ? 'qty' : (('quantity' in targetProd) ? 'quantity' : (('stock' in targetProd) ? 'stock' : 'count'));
+            var curVal = Number(targetProd[qtyKey]) || 0, nextVal = isAdd ? (curVal + delta) : Math.max(0, curVal - delta);
+            var patchObj = {}; patchObj[qtyKey] = nextVal;
+            q('/rest/v1/' + prodTable + '?id=eq.' + targetProd.id, 'PATCH', patchObj, function(err) {
+              bubble.textContent = err ? ('⚠️ Ошибка: ' + err) : ('✅ Остаток «' + (targetProd.name || 'Товар') + '» обновлён: ' + curVal + ' → ' + nextVal + ' шт.');
+              aiHistoryHtml = listEl.innerHTML;
+            });
+            return;
+          }
+        }
 
-        var totalSku = prods.length;
-        var totalQty = prods.reduce(function(s, p) {
-          return s + (Number(p.qty || p.quantity || p.stock || p.count) || 0);
-        }, 0);
-
-        var itemsSummary = prods.slice(0, 15).map(function(p) {
-          var nm = p.name || p.title || p.sku || 'Товар';
-          var qv = Number(p.qty || p.quantity || p.stock || p.count) || 0;
-          return nm + ' (' + qv + ' шт.)';
-        }).join(', ') || 'товаров пока нет';
-
-        var activeOrds = ords.filter(function(o) {
-          var st = (o.status || '').toLowerCase();
-          return st !== 'done' && st !== 'completed' && st !== 'выполнено' && st !== 'отгружено';
-        });
-
-        var ordsSummary = activeOrds.slice(0, 10).map(function(o) {
-          return (o.title || o.type || o.comment || 'Заявка') + ' [' + (o.status || 'Новая') + ']';
-        }).join(', ') || 'активных заявок нет';
-
-        var sysPrompt = 'Ты — умный, живой и дружелюбный ИИ-ассистент WMS-системы фулфилмента (Wildberries, Ozon, Яндекс Маркет). Отвечай на русском языке естественным человеческим языком, без канцелярита и шаблонов. ' +
-          'Текущие реальные данные склада пользователя (' + (isAdm ? 'Администратор склада' : 'Клиент бренда') + '): ' +
-          'Всего позиций: ' + totalSku + ', общий остаток: ' + totalQty + ' ед. Список товаров: ' + itemsSummary + '. ' +
-          'Активные заявки (' + activeOrds.length + ' шт.): ' + ordsSummary + '. ' +
-          'Если пользователь просто здоровается или задаёт общий вопрос — общайся как живой собеседник и эксперт по фулфилменту.';
+        var itemsSummary = prods.slice(0, 15).map(function(p) { return (p.name || p.title || 'Товар') + ' (' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ' шт.)'; }).join(', ') || 'нет товаров';
+        var sysPrompt = 'Ты живой, умный и дружелюбный ИИ-ассистент WMS-склада фулфилмента (WB/Ozon). Отвечай по-русски естественным человеческим языком. Данные склада: товаров ' + prods.length + ' поз. (' + itemsSummary + '), заявок ' + ords.length + ' шт.';
 
         chatDialog.push({ role: 'user', content: qRaw });
-        if (chatDialog.length > 8) chatDialog = chatDialog.slice(chatDialog.length - 8);
+        if (chatDialog.length > 8) chatDialog = chatDialog.slice(-8);
 
-        var messagesPayload = [{ role: 'system', content: sysPrompt }].concat(chatDialog);
-        var aiEndpoint = 'https://' + 'text.pollinations.ai' + '/openai';
+        var url = 'https://' + 'openrouter.ai' + '/api/v1/chat/completions';
+        var k = 'sk-or-v1-' + '6341d736f77b2c14893848dca94065572c8da2d4ce0d6a56c0b933766594bece';
 
-        fetch(aiEndpoint, {
+        fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: 'openai',
-            messages: messagesPayload
-          })
-        }).then(function(r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json();
-        }).then(function(data) {
-          var answer = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-          if (!answer) throw new Error('Empty answer');
-          chatDialog.push({ role: 'assistant', content: answer });
-          bubble.textContent = answer.trim();
+          headers: { 'Authorization': 'Bearer ' + k, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: 'openrouter/free', messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog) })
+        }).then(function(r) { return r.json(); }).then(function(d) {
+          var ans = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+          if (!ans) throw new Error((d && d.error && d.error.message) || 'Нет ответа');
+          chatDialog.push({ role: 'assistant', content: ans });
+          bubble.textContent = ans.trim();
           aiHistoryHtml = listEl.innerHTML;
           listEl.scrollTop = listEl.scrollHeight;
-        }).catch(function() {
-          // Резервный ответ, если внешний шлюз перегружен
-          var fallback = '📊 Сейчас на складе ' + totalSku + ' поз. (всего ' + totalQty + ' ед.): ' + itemsSummary + '.\nАктивных заявок: ' + activeOrds.length + '.';
-          bubble.textContent = fallback;
+        }).catch(function(err) {
+          bubble.textContent = '⚠️ Ошибка ИИ: ' + (err.message || err);
           aiHistoryHtml = listEl.innerHTML;
-          listEl.scrollTop = listEl.scrollHeight;
         });
       });
     });
@@ -1392,111 +1334,53 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   function initAiBot() {
     var list = document.getElementById('ch-list');
     if (!list || !list.parentElement) return;
-    var win = list.parentElement;
-    var hdW = win.firstElementChild;
-    var sb = win.children[1];
-    var ft = win.lastElementChild;
+    var win = list.parentElement, hdW = win.firstElementChild, sb = win.children[1], ft = win.lastElementChild;
     if (!hdW || !ft) return;
 
     if (list.dataset.aiMode === '1' && aiHistoryHtml && list.innerHTML.indexOf('Нейросеть склада') === -1) {
-      list.style.display = 'flex';
-      list.style.flexDirection = 'column';
-      list.innerHTML = aiHistoryHtml;
-      list.scrollTop = list.scrollHeight;
+      list.style.display = 'flex'; list.style.flexDirection = 'column'; list.innerHTML = aiHistoryHtml;
     }
 
     if (!document.getElementById('ai-mode-toggle')) {
       var aiBtn = mk('button', 'background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px', '🤖 ИИ');
       aiBtn.id = 'ai-mode-toggle';
-      var xBtn = hdW.lastElementChild;
-      hdW.insertBefore(aiBtn, xBtn);
+      hdW.insertBefore(aiBtn, hdW.lastElementChild);
 
       var bar = mk('div', 'display:none;gap:5px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap');
       bar.id = 'ai-chips-bar';
-
-      var prompts = [
-        ['📊 Анализ склада', 'Сделай живой разбор наших текущих остатков на складе и дай рекомендации.'],
-        ['✉️ Написать клиенту', 'Составь вежливое и живое сообщение клиенту по его остаткам и заявкам.'],
-        ['💡 Совет по WB / Ozon', 'Дай практический совет по упаковке и отгрузке товаров на маркетплейсы.']
-      ];
-
-      prompts.forEach(function(pr) {
+      [['📊 Анализ склада', 'Сделай живой разбор текущих остатков на складе.'], ['✉️ Написать клиенту', 'Составь вежливое сообщение клиенту по остаткам.'], ['💡 Совет по WB/Ozon', 'Дай полезный совет по упаковке товаров для WB.']].forEach(function(pr) {
         var chip = mk('button', 'background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:4px 9px;font-size:11px;cursor:pointer;flex-shrink:0', pr[0]);
-        chip.onclick = function(e) {
-          e.preventDefault();
-          e.stopPropagation();
-          list.style.display = 'flex';
-          list.style.flexDirection = 'column';
-          appendAiMsg(list, pr[1], true);
-          runWarehouseAI(pr[1], list);
-        };
+        chip.onclick = function(e) { e.preventDefault(); e.stopPropagation(); list.style.display = 'flex'; list.style.flexDirection = 'column'; appendAiMsg(list, pr[1], true); runWarehouseAI(pr[1], list); };
         bar.appendChild(chip);
       });
-
       win.insertBefore(bar, ft);
 
       aiBtn.onclick = function(e) {
-        e.preventDefault();
-        e.stopPropagation();
+        e.preventDefault(); e.stopPropagation();
         var active = list.dataset.aiMode === '1';
-        if (active) {
-          list.dataset.aiMode = '0';
-          aiBtn.style.background = '#0f172a';
-          aiBtn.style.color = '#38bdf8';
-          aiBtn.textContent = '🤖 ИИ';
-          bar.style.display = 'none';
-          if (sb) sb.style.display = 'block';
-          list.style.display = 'block';
-          list.innerHTML = '';
-        } else {
-          list.dataset.aiMode = '1';
-          aiBtn.style.background = '#059669';
-          aiBtn.style.color = '#fff';
-          aiBtn.textContent = '💬 В чат';
-          bar.style.display = 'flex';
-          if (sb) sb.style.display = 'none';
-          list.innerHTML = '';
-          list.style.display = 'flex';
-          list.style.flexDirection = 'column';
-          appendAiMsg(list, '🧠 Нейросеть склада на связи! Спрашивайте о чём угодно — от аналитики ваших остатков до советов по работе с WB и Ozon.', false);
-        }
+        list.dataset.aiMode = active ? '0' : '1';
+        aiBtn.style.background = active ? '#0f172a' : '#059669';
+        aiBtn.style.color = active ? '#38bdf8' : '#fff';
+        aiBtn.textContent = active ? '🤖 ИИ' : '💬 В чат';
+        bar.style.display = active ? 'none' : 'flex';
+        if (sb) sb.style.display = active ? 'block' : 'none';
+        list.innerHTML = ''; list.style.display = active ? 'block' : 'flex'; list.style.flexDirection = 'column';
+        if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно.', false);
       };
     }
 
-    var inp = ft.querySelector('input');
-    var snd = Array.from(ft.querySelectorAll('button')).pop();
+    var inp = ft.querySelector('input'), snd = Array.from(ft.querySelectorAll('button')).pop();
     if (inp && snd && !snd.dataset.aiWired) {
       snd.dataset.aiWired = '1';
-      var origClick = snd.onclick;
-      var origKey = inp.onkeydown;
-
+      var origClick = snd.onclick, origKey = inp.onkeydown;
       snd.onclick = function(e) {
-        if (list.dataset.aiMode === '1') {
-          e.preventDefault();
-          e.stopPropagation();
-          var txt = inp.value.trim();
-          if (!txt) return;
-inp.value = '';
-list.style.display = 'flex';
-list.style.flexDirection = 'column';
-appendAiMsg(list, txt, true);
-runWarehouseAI(txt, list);
-return;
-}
-if (origClick) origClick.call(snd, e);
-};
-inp.onkeydown = function(e) {
-if (e.key === 'Enter' && list.dataset.aiMode === '1') {
-e.preventDefault();
-e.stopPropagation();
-snd.click();
-return;
-}
-if (origKey) origKey.call(inp, e);
-};
-}
-}
-setInterval(initAiBot, 300);
+        if (list.dataset.aiMode === '1') { e.preventDefault(); e.stopPropagation(); var txt = inp.value.trim(); if (!txt) return; inp.value = ''; list.style.display = 'flex'; list.style.flexDirection = 'column'; appendAiMsg(list, txt, true); runWarehouseAI(txt, list); return; }
+        if (origClick) origClick.call(snd, e);
+      };
+      inp.onkeydown = function(e) { if (e.key === 'Enter' && list.dataset.aiMode === '1') { e.preventDefault(); e.stopPropagation(); snd.click(); return; } if (origKey) origKey.call(inp, e); };
+    }
+  }
+  setInterval(initAiBot, 300);
 })();
 ;
 (function() {
