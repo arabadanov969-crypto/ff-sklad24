@@ -1918,11 +1918,23 @@ setInterval(syncBilling, 8000);
       inp.click();
     }
 
+    var savedScroll = 0, userScrolledUp = false, lastHtmlLen = 0;
+
     setInterval(function() {
       var list = document.getElementById('ch-list');
       if (!list || !list.parentElement) return;
       var win = list.parentElement;
       var ft = win.lastElementChild;
+
+      if (!list.dataset.scrollLock) {
+        list.dataset.scrollLock = '1';
+        list.addEventListener('scroll', function() {
+          var distFromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
+          userScrolledUp = distFromBottom > 60;
+          savedScroll = list.scrollTop;
+        });
+      }
+
       if (ft && !document.getElementById('yc-cloud-btn')) {
         var btn = document.createElement('button');
         btn.id = 'yc-cloud-btn';
@@ -1933,12 +1945,14 @@ setInterval(syncBilling, 8000);
         ft.insertBefore(btn, ft.firstChild);
       }
 
+      var renderedNow = false;
       Array.from(list.querySelectorAll('div')).forEach(function(el) {
         if (el.children.length > 0 || el.dataset.ycRendered) return;
         var txt = el.textContent || '';
         var m = txt.match(/(https:\/\/storage\.yandexcloud\.net\/[^\s]+)/);
         if (!m) return;
         el.dataset.ycRendered = '1';
+        renderedNow = true;
         var url = m[1];
         var isVid = /\.(mp4|mov|webm|avi|mkv|3gp|m4v)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
         el.innerHTML = '';
@@ -1948,12 +1962,12 @@ setInterval(syncBilling, 8000);
           v.controls = true;
           v.preload = 'metadata';
           v.playsInline = true;
-          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;max-height:200px;background:#000;display:block';
+          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;height:170px;background:#000;display:block';
           el.appendChild(v);
         } else {
           var img = document.createElement('img');
           img.src = url;
-          img.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;cursor:pointer;display:block';
+          img.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;cursor:pointer;display:block;min-height:80px';
           img.onclick = function() { window.open(url, '_blank'); };
           el.appendChild(img);
         }
@@ -1964,6 +1978,16 @@ setInterval(syncBilling, 8000);
         lnk.style.cssText = 'display:inline-block;margin-top:5px;font-size:11.5px;color:#38bdf8;text-decoration:underline';
         el.appendChild(lnk);
       });
-    }, 400);
+
+      var curLen = list.innerHTML.length;
+      if (renderedNow || curLen !== lastHtmlLen) {
+        lastHtmlLen = curLen;
+        if (userScrolledUp && savedScroll > 0) {
+          list.scrollTop = savedScroll;
+        } else {
+          list.scrollTop = list.scrollHeight;
+        }
+      }
+    }, 300);
   } catch (err) {}
 })();
