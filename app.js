@@ -1851,7 +1851,7 @@ setInterval(syncBilling, 8000);
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fileName: file.name, contentType: file.type || 'video/mp4' })
         }).then(function(r) { return r.json(); }).then(function(d) {
-          if (!d || !d.uploadUrl) return reject(new Error('Не получена ссылка от сервера'));
+          if (!d || !d.uploadUrl) return reject(new Error('Нет ссылки от сервера'));
           var xhr = new XMLHttpRequest();
           xhr.open('PUT', d.uploadUrl, true);
           xhr.timeout = 0;
@@ -1918,7 +1918,7 @@ setInterval(syncBilling, 8000);
       inp.click();
     }
 
-    var savedScroll = 0, userScrolledUp = false, lastHtmlLen = 0;
+    var manualPos = null, isTouching = false;
 
     setInterval(function() {
       var list = document.getElementById('ch-list');
@@ -1926,13 +1926,20 @@ setInterval(syncBilling, 8000);
       var win = list.parentElement;
       var ft = win.lastElementChild;
 
-      if (!list.dataset.scrollLock) {
-        list.dataset.scrollLock = '1';
-        list.addEventListener('scroll', function() {
-          var distFromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
-          userScrolledUp = distFromBottom > 60;
-          savedScroll = list.scrollTop;
-        });
+      if (!list.dataset.ycTouch) {
+        list.dataset.ycTouch = '1';
+        var markUser = function() { isTouching = true; };
+        var saveUser = function() {
+          if (!isTouching) return;
+          isTouching = false;
+          var dist = list.scrollHeight - list.scrollTop - list.clientHeight;
+          manualPos = (dist > 80) ? list.scrollTop : null;
+        };
+        list.addEventListener('wheel', function() { isTouching = true; setTimeout(saveUser, 150); }, { passive: true });
+        list.addEventListener('touchstart', markUser, { passive: true });
+        list.addEventListener('touchend', saveUser, { passive: true });
+        list.addEventListener('mousedown', markUser);
+        window.addEventListener('mouseup', saveUser);
       }
 
       if (ft && !document.getElementById('yc-cloud-btn')) {
@@ -1945,14 +1952,14 @@ setInterval(syncBilling, 8000);
         ft.insertBefore(btn, ft.firstChild);
       }
 
-      var renderedNow = false;
+      var updated = false;
       Array.from(list.querySelectorAll('div')).forEach(function(el) {
         if (el.children.length > 0 || el.dataset.ycRendered) return;
         var txt = el.textContent || '';
         var m = txt.match(/(https:\/\/storage\.yandexcloud\.net\/[^\s]+)/);
         if (!m) return;
         el.dataset.ycRendered = '1';
-        renderedNow = true;
+        updated = true;
         var url = m[1];
         var isVid = /\.(mp4|mov|webm|avi|mkv|3gp|m4v)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
         el.innerHTML = '';
@@ -1979,15 +1986,13 @@ setInterval(syncBilling, 8000);
         el.appendChild(lnk);
       });
 
-      var curLen = list.innerHTML.length;
-      if (renderedNow || curLen !== lastHtmlLen) {
-        lastHtmlLen = curLen;
-        if (userScrolledUp && savedScroll > 0) {
-          list.scrollTop = savedScroll;
-        } else {
+      if (!isTouching) {
+        if (manualPos !== null) {
+          if (Math.abs(list.scrollTop - manualPos) > 10) list.scrollTop = manualPos;
+        } else if (updated || list.scrollTop === 0) {
           list.scrollTop = list.scrollHeight;
         }
       }
-    }, 300);
+    }, 250);
   } catch (err) {}
 })();
