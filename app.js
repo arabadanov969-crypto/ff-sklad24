@@ -1845,7 +1845,7 @@ setInterval(syncBilling, 8000);
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fileName: file.name, contentType: file.type || 'application/octet-stream' })
         }).then(function(r) { return r.json(); }).then(function(d) {
-          if (!d || !d.uploadUrl) return reject(new Error('Не удалось получить ссылку загрузки'));
+          if (!d || !d.uploadUrl) return reject(new Error('Нет ссылки загрузки'));
           var xhr = new XMLHttpRequest();
           xhr.open('PUT', d.uploadUrl, true);
           xhr.upload.onprogress = function(e) {
@@ -1855,7 +1855,7 @@ setInterval(syncBilling, 8000);
             if (xhr.status >= 200 && xhr.status < 300) resolve(d.publicUrl);
             else reject(new Error('Ошибка Yandex Cloud: ' + xhr.status));
           };
-          xhr.onerror = function() { reject(new Error('Сетевая ошибка при загрузке файла')); };
+          xhr.onerror = function() { reject(new Error('Ошибка сети при загрузке')); };
           xhr.send(file);
         }).catch(reject);
       });
@@ -1872,22 +1872,15 @@ setInterval(syncBilling, 8000);
       var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
       var text = (isVideo ? '🎬 ' : '🖼️ ') + fileName + '\n' + url;
       q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: sender, is_admin: adm, text: text }, function(err) {
-        if (err) alert('Ошибка отправки в чат: ' + err);
+        if (err) alert('Ошибка отправки: ' + err);
       });
     }
 
-    document.addEventListener('change', function(e) {
-      var inp = e.target;
-      if (!inp || inp.tagName !== 'INPUT' || inp.type !== 'file' || !inp.files || !inp.files.length) return;
-      var file = inp.files[0];
+    function handleFileSelected(file) {
       if (!file) return;
-
-      e.preventDefault();
-      e.stopImmediatePropagation();
-
       var badge = document.createElement('div');
       badge.style.cssText = 'position:fixed;bottom:85px;left:50%;transform:translateX(-50%);z-index:999999;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:14px;font-size:13px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.6);white-space:nowrap';
-      badge.textContent = '⏳ Загрузка в Яндекс Облако: 0%';
+      badge.textContent = '⏳ Яндекс Облако: 0%';
       document.body.appendChild(badge);
 
       uploadToYandex(file, function(pct) {
@@ -1897,7 +1890,6 @@ setInterval(syncBilling, 8000);
         badge.style.borderColor = '#10b981';
         badge.textContent = '✅ Загружено в Яндекс Облако!';
         setTimeout(function() { badge.remove(); }, 2500);
-        inp.value = '';
         sendMediaMsgToChat(url, file.name, file.type && file.type.indexOf('video') === 0);
       }).catch(function(err) {
         badge.style.color = '#ef4444';
@@ -1905,6 +1897,29 @@ setInterval(syncBilling, 8000);
         badge.textContent = '⚠️ ' + (err.message || err);
         setTimeout(function() { badge.remove(); }, 4500);
       });
+    }
+
+    var origClick = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function() {
+      if (this.type === 'file') {
+        var self = this;
+        self.onchange = function(ev) {
+          if (ev) { ev.stopImmediatePropagation(); ev.preventDefault(); }
+          if (self.files && self.files[0]) handleFileSelected(self.files[0]);
+          self.value = '';
+        };
+      }
+      return origClick.apply(this, arguments);
+    };
+
+    document.addEventListener('change', function(e) {
+      var inp = e.target;
+      if (inp && inp.tagName === 'INPUT' && inp.type === 'file' && inp.files && inp.files[0]) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        handleFileSelected(inp.files[0]);
+        inp.value = '';
+      }
     }, true);
 
     setInterval(function() {
@@ -1923,8 +1938,9 @@ setInterval(syncBilling, 8000);
           var v = document.createElement('video');
           v.src = url;
           v.controls = true;
+          v.preload = 'metadata';
           v.playsInline = true;
-          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;max-height:220px;background:#000';
+          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;max-height:200px;background:#000;display:block';
           el.appendChild(v);
         } else {
           var img = document.createElement('img');
@@ -1933,6 +1949,12 @@ setInterval(syncBilling, 8000);
           img.onclick = function() { window.open(url, '_blank'); };
           el.appendChild(img);
         }
+        var lnk = document.createElement('a');
+        lnk.href = url;
+        lnk.target = '_blank';
+        lnk.textContent = '⬇️ Открыть / скачать оригинал';
+        lnk.style.cssText = 'display:inline-block;margin-top:5px;font-size:11.5px;color:#38bdf8;text-decoration:underline';
+        el.appendChild(lnk);
       });
     }, 400);
   } catch (err) {}
