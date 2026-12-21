@@ -1870,8 +1870,7 @@ setInterval(syncBilling, 8000);
       if (!cid) return alert('Сначала выберите получателя в чате!');
       var uName = localStorage.getItem('wms_uname');
       var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
-      var prefix = isVideo ? '🎬 Видео: ' : '📎 Файл: ';
-      var text = prefix + fileName + '\n' + url;
+      var text = (isVideo ? '🎬 ' : '🖼️ ') + fileName + '\n' + url;
       q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: sender, is_admin: adm, text: text }, function(err) {
         if (err) alert('Ошибка отправки в чат: ' + err);
       });
@@ -1883,32 +1882,23 @@ setInterval(syncBilling, 8000);
       var file = inp.files[0];
       if (!file) return;
 
-      var list = document.getElementById('ch-list');
-      var isChatFile = list && list.parentElement && list.parentElement.contains(inp);
-      if (!isChatFile && file.size <= 45 * 1024 * 1024) return;
-
       e.preventDefault();
       e.stopImmediatePropagation();
 
       var badge = document.createElement('div');
-      badge.style.cssText = 'position:fixed;bottom:80px;right:20px;z-index:99999;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 14px;border-radius:12px;font-size:12.5px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.5)';
+      badge.style.cssText = 'position:fixed;bottom:85px;left:50%;transform:translateX(-50%);z-index:999999;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 16px;border-radius:14px;font-size:13px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.6);white-space:nowrap';
       badge.textContent = '⏳ Загрузка в Яндекс Облако: 0%';
       document.body.appendChild(badge);
 
       uploadToYandex(file, function(pct) {
-        badge.textContent = '⏳ Загрузка в Яндекс Облако (' + Math.round(file.size / 1048576) + ' МБ): ' + pct + '%';
+        badge.textContent = '⏳ Загрузка (' + Math.max(1, Math.round(file.size / 1048576)) + ' МБ): ' + pct + '%';
       }).then(function(url) {
         badge.style.color = '#10b981';
         badge.style.borderColor = '#10b981';
-        badge.textContent = '✅ Файл загружен!';
+        badge.textContent = '✅ Загружено в Яндекс Облако!';
         setTimeout(function() { badge.remove(); }, 2500);
         inp.value = '';
-        if (isChatFile) {
-          sendMediaMsgToChat(url, file.name, file.type && file.type.indexOf('video') === 0);
-        } else {
-          if (navigator.clipboard) navigator.clipboard.writeText(url);
-          alert('✅ Файл загружен в Яндекс Облако!\nПрямая ссылка скопирована:\n' + url);
-        }
+        sendMediaMsgToChat(url, file.name, file.type && file.type.indexOf('video') === 0);
       }).catch(function(err) {
         badge.style.color = '#ef4444';
         badge.style.borderColor = '#ef4444';
@@ -1916,5 +1906,34 @@ setInterval(syncBilling, 8000);
         setTimeout(function() { badge.remove(); }, 4500);
       });
     }, true);
+
+    setInterval(function() {
+      var list = document.getElementById('ch-list');
+      if (!list) return;
+      Array.from(list.querySelectorAll('div')).forEach(function(el) {
+        if (el.children.length > 0 || el.dataset.ycRendered) return;
+        var txt = el.textContent || '';
+        var m = txt.match(/(https:\/\/storage\.yandexcloud\.net\/[^\s]+)/);
+        if (!m) return;
+        el.dataset.ycRendered = '1';
+        var url = m[1];
+        var isVid = /\.(mp4|mov|webm|avi|mkv)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
+        el.innerHTML = '';
+        if (isVid) {
+          var v = document.createElement('video');
+          v.src = url;
+          v.controls = true;
+          v.playsInline = true;
+          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;max-height:220px;background:#000';
+          el.appendChild(v);
+        } else {
+          var img = document.createElement('img');
+          img.src = url;
+          img.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;cursor:pointer;display:block';
+          img.onclick = function() { window.open(url, '_blank'); };
+          el.appendChild(img);
+        }
+      });
+    }, 400);
   } catch (err) {}
 })();
