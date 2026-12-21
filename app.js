@@ -848,7 +848,7 @@ var filtered = L.filter(function(p) { return !Q || (p.article + p.name + (p.size
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 }, 600);
 })();
-function() {
+(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function renderMedia() {
