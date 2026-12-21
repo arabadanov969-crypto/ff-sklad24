@@ -855,128 +855,152 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 })();
 ;
 (function() {
-  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
+  function mk(t, css, txt) {
+    var e = document.createElement(t);
+    if (css) e.style.cssText = css;
+    if (txt !== undefined) e.textContent = txt;
+    return e;
+  }
 
-  function renderMedia() {
-    var list = document.getElementById('ch-list');
-    if (!list) return;
-    Array.from(list.querySelectorAll('div')).forEach(function(el) {
-      if (el.dataset.mDone) return;
-      var txt = el.textContent || '';
-      if (txt.indexOf('[MEDIA:') === 0) {
-        el.dataset.mDone = '1';
-        var parts = txt.slice(7, -1).split('|');
-        var type = parts.shift(), url = parts.join('|');
-        el.textContent = '';
-        el.style.padding = '5px';
-        if (type === 'vid') {
-          var v = mk('video', 'max-width:220px;max-height:220px;border-radius:8px;display:block');
-          v.src = url; v.controls = true;
-          el.appendChild(v);
-        } else {
-          var im = mk('img', 'max-width:210px;max-height:210px;border-radius:8px;display:block;cursor:pointer');
-          im.src = url;
-          im.onclick = function() { window.open(url, '_blank'); };
-          el.appendChild(im);
-        }
+  function sendMediaToChat(dataUrl, fileName, isImg) {
+    if (typeof P === 'undefined' || !P) return;
+    var adm = P.role === 'admin';
+    var win = document.getElementById('ch-list') ? document.getElementById('ch-list').parentElement : null;
+    var sel = win ? win.querySelector('select') : null;
+    var cid = adm ? (sel ? sel.value : '') : I;
+
+    if (!cid) {
+      alert('Сначала выберите клиента в выпадающем списке сверху чата!');
+      return;
+    }
+
+    var uName = localStorage.getItem('wms_uname');
+    var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
+    var payload = (isImg ? '[IMG]' : '[FILE:' + fileName + ']') + dataUrl;
+
+    q('/rest/v1/messages', 'POST', {
+      client_id: cid,
+      sender_name: sender,
+      is_admin: adm,
+      text: payload
+    }, function(err) {
+      if (err) {
+        alert('Ошибка отправки файла: ' + err);
+      } else {
+        var list = document.getElementById('ch-list');
+        if (list) list.scrollTop = list.scrollHeight;
       }
     });
   }
 
-  function attachTools() {
-    var list = document.getElementById('ch-list');
-    if (!list || document.getElementById('ch-media-btn')) return;
-    var ft = list.nextElementSibling;
-    if (!ft) return;
-    var inpMsg = ft.querySelector('input');
+  function compressAndSend(file) {
+    if (!file) return;
+    var isImg = file.type && file.type.indexOf('image/') === 0;
 
-    var hdChat = list.parentElement.firstElementChild;
-    if (hdChat && typeof P !== 'undefined' && P && P.role === 'admin' && !document.getElementById('ch-clr-btn')) {
-      var clrC = mk('button', 'background:rgba(225,29,72,0.85);color:#fff;border:none;padding:3px 7px;border-radius:6px;cursor:pointer;font-size:11px;margin-left:auto;margin-right:8px', '🗑️');
-      clrC.id = 'ch-clr-btn';
-      clrC.title = 'Очистить переписку с этим клиентом';
-      clrC.onclick = function() {
-        var sel = list.previousElementSibling ? list.previousElementSibling.querySelector('select') : null;
-        var cid = sel ? sel.value : '';
-        if (!cid || !confirm('Очистить всю переписку с этим клиентом?')) return;
-        q('/rest/v1/messages?client_id=eq.' + cid, 'DELETE', null, function() {
-          list.innerHTML = '<div style="opacity:.6;text-align:center;margin-top:40px">Переписка очищена</div>';
-        });
-      };
-      hdChat.insertBefore(clrC, hdChat.lastElementChild);
+    if (!isImg) {
+      if (file.size > 1500000) {
+        alert('Файл слишком большой (максимум 1.5 МБ).');
+        return;
+      }
+      var r = new FileReader();
+      r.onload = function(ev) { sendMediaToChat(ev.target.result, file.name, false); };
+      r.readAsDataURL(file);
+      return;
     }
 
-    var btn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px', '📎');
-    btn.id = 'ch-media-btn';
-    btn.title = 'Прикрепить фото или видео';
-
-    btn.onclick = function() {
-      var adm = P.role === 'admin';
-      var sel = list.previousElementSibling ? list.previousElementSibling.querySelector('select') : null;
-      var cid = adm ? (sel ? sel.value : '') : I;
-      if (!cid) return alert('Сначала выберите бренд сверху');
-
-      var inp = document.createElement('input');
-      inp.type = 'file';
-      inp.accept = 'image/*,video/*';
-      inp.onchange = function(e) {
-        var f = e.target.files.item(0);
-        if (!f) return;
-        if (f.size > 50 * 1024 * 1024) return alert('Файл больше 50 МБ — для тяжёлых видео воспользуйтесь Телеграммом.');
-        btn.textContent = '⏳';
-        var isVid = f.type.indexOf('video') === 0;
-        var ext = f.name.split('.').pop() || (isVid ? 'mp4' : 'jpg');
-        var fname = 'chat_' + Date.now() + '.' + ext;
-
-        var x = new XMLHttpRequest();
-        x.open('POST', U + '/storage/v1/object/labels/' + fname, true);
-        x.setRequestHeader('apikey', K);
-        x.setRequestHeader('Authorization', 'Bearer ' + (T || K));
-        x.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
-        x.onload = function() {
-          btn.textContent = '📎';
-          if (x.status >= 200 && x.status < 300) {
-            var pubUrl = U + '/storage/v1/object/public/labels/' + fname;
-            var uName = localStorage.getItem('wms_uname');
-            var tag = '[MEDIA:' + (isVid ? 'vid' : 'img') + '|' + pubUrl + ']';
-            q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: uName ? (uName + ' • ' + P.company_name) : P.company_name, is_admin: adm, text: tag }, function() {});
-          } else {
-            alert('Ошибка загрузки файла. Проверьте bucket labels в Supabase!');
-          }
-        };
-        x.send(f);
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      var img = new Image();
+      img.onload = function() {
+        var maxW = 900;
+        var w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        var compressed = c.toDataURL('image/jpeg', 0.72);
+        sendMediaToChat(compressed, file.name, true);
       };
-      inp.click();
+      img.src = ev.target.result;
     };
-
-    var emBtn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px', '😊');
-    emBtn.title = 'Смайлики';
-
-    var pop = mk('div', 'display:none;position:absolute;bottom:52px;left:10px;background:#0f172a;border:1px solid #475569;border-radius:12px;padding:8px;grid-template-columns:repeat(6,1fr);gap:4px;z-index:99999;box-shadow:0 8px 20px rgba(0,0,0,.45)');
-    new Array('👍', '✅', '📦', '🚚', '🙏', '🔥', '👋', '❤️', '👌', '😂', '🤝', '⚡', '🎉', '👀', '❗', '❓', '📸', '🏷️').forEach(function(em) {
-      var eb = mk('button', 'background:transparent;border:none;font-size:18px;padding:4px;border-radius:6px;cursor:pointer', em);
-      eb.onmouseover = function() { eb.style.background = '#334155'; };
-      eb.onmouseout = function() { eb.style.background = 'transparent'; };
-      eb.onclick = function(e) {
-        e.stopPropagation();
-        if (inpMsg) { inpMsg.value += em; inpMsg.focus(); }
-      };
-      pop.appendChild(eb);
-    });
-
-    emBtn.onclick = function(e) {
-      e.stopPropagation();
-      pop.style.display = pop.style.display === 'none' ? 'grid' : 'none';
-    };
-    document.addEventListener('click', function() { pop.style.display = 'none'; });
-
-    ft.parentElement.appendChild(pop);
-    ft.insertBefore(emBtn, ft.firstChild);
-    ft.insertBefore(btn, ft.firstChild);
+    reader.readAsDataURL(file);
   }
 
-  new MutationObserver(function() { attachTools(); renderMedia(); }).observe(document.body, { childList: true, subtree: true });
-  setInterval(function() { attachTools(); renderMedia(); }, 500);
+  function renderMediaMessages() {
+    var list = document.getElementById('ch-list');
+    if (!list) return;
+    var bubbles = list.querySelectorAll('div > div:first-child');
+    bubbles.forEach(function(b) {
+      if (b.dataset.mediaDone) return;
+      var txt = b.textContent || '';
+      if (txt.indexOf('[IMG]data:image/') === 0) {
+        b.dataset.mediaDone = '1';
+        var src = txt.slice(5);
+        b.textContent = '';
+        b.style.padding = '4px';
+        var im = mk('img', 'max-width:220px;max-height:240px;border-radius:8px;display:block;cursor:zoom-in');
+        im.src = src;
+        im.onclick = function() {
+          var ov = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:999999;display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out');
+          var big = mk('img', 'max-width:95vw;max-height:92vh;border-radius:10px');
+          big.src = src;
+          ov.appendChild(big);
+          ov.onclick = function() { ov.remove(); };
+          document.body.appendChild(ov);
+        };
+        b.appendChild(im);
+      } else if (txt.indexOf('[FILE:') === 0) {
+        b.dataset.mediaDone = '1';
+        var endIdx = txt.indexOf(']');
+        var fName = txt.slice(6, endIdx);
+        var href = txt.slice(endIdx + 1);
+        b.textContent = '';
+        var a = mk('a', 'color:inherit;font-weight:600;text-decoration:underline;display:flex;align-items:center;gap:6px', '📄 ' + fName);
+        a.href = href;
+        a.download = fName;
+        b.appendChild(a);
+      }
+    });
+  }
+
+  function initChatMedia() {
+    var list = document.getElementById('ch-list');
+    if (!list) return;
+    renderMediaMessages();
+
+    var ft = list.parentElement ? list.parentElement.lastElementChild : null;
+    if (!ft || document.getElementById('ch-clip-btn')) return;
+
+    // Удаляем старую нерабочую кнопку скрепки, если она осталась
+    Array.from(ft.querySelectorAll('button')).forEach(function(btn) {
+      if (btn.textContent.indexOf('📎') !== -1) btn.remove();
+    });
+
+    var fileInp = mk('input', 'display:none');
+    fileInp.type = 'file';
+    fileInp.accept = 'image/*,.pdf,.xlsx,.xls,.doc,.docx';
+    fileInp.onchange = function() {
+      if (fileInp.files && fileInp.files[0]) {
+        compressAndSend(fileInp.files[0]);
+        fileInp.value = '';
+      }
+    };
+
+    var clipBtn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px', '📎');
+    clipBtn.id = 'ch-clip-btn';
+    clipBtn.type = 'button';
+    clipBtn.title = 'Прикрепить фото или документ';
+    clipBtn.onclick = function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      fileInp.click();
+    };
+
+    ft.insertBefore(fileInp, ft.firstChild);
+    ft.insertBefore(clipBtn, ft.firstChild);
+  }
+
+  setInterval(initChatMedia, 400);
 })();
 ;
 (function() {
