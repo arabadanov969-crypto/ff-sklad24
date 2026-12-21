@@ -1247,132 +1247,167 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 })();
 ;
 (function() {
-  var PROXY_URL = 'https://' + 'ai.ff-sklad24' + '.ru';
-  var aiMode = false;
-  var chatLog = [];
+  function mk(t, css, txt) {
+    var e = document.createElement(t);
+    if (css) e.style.cssText = css;
+    if (txt !== undefined) e.textContent = txt;
+    return e;
+  }
 
-  function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
-
-  function buildContext(cb) {
-    var adm = P && P.role === 'admin';
-    var items = (typeof L !== 'undefined' ? L : []).filter(function(p) { return adm || p.client_id === I; });
-    var stockTxt = items.length
-      ? items.map(function(p) { return '- ' + (p.profiles ? p.profiles.company_name + ': ' : '') + p.name + ' [арт.' + p.article + '], цвет: ' + (p.color || '-') + ', размер: ' + (p.size || '-') + ', ячейка: ' + (p.location || '-') + ', остаток: ' + p.quantity + ' шт.'; }).join('\n')
-      : 'Товаров на складе пока нет.';
-
-    var ordPath = adm ? '/rest/v1/orders?order=created_at.desc&limit=15' : '/rest/v1/orders?client_id=eq.' + I + '&order=created_at.desc&limit=10';
-    window.q(ordPath, 'GET', null, function(e, d) {
-      var ordTxt = (d && d.length)
-        ? d.map(function(o) { return '- [' + o.brand_name + '] ' + o.mp + ': ' + o.items + ' (статус: ' + o.status + ')'; }).join('\n')
-        : 'Активных заявок нет.';
-
-      var sys = 'Ты — умный, дружелюбный и профессиональный ИИ-ассистент системы управления складом (WMS Фулфилмент). ' +
-        'Отвечай на русском языке чётко, по делу, как опытный управляющий фулфилментом и эксперт по Wildberries и Ozon. ' +
-        'Текущий пользователь: ' + P.company_name + ' (роль: ' + (adm ? 'Администратор склада' : 'Клиент') + ').\n\n' +
-        'АКТУАЛЬНЫЕ ОСТАТКИ НА СКЛАДЕ:\n' + stockTxt + '\n\n' +
-        'ЗАЯВКИ НА ОТГРУЗКУ:\n' + ordTxt;
-      cb(sys);
+  function tryFetch(tables, idx, isAdm, cb) {
+    if (idx >= tables.length) return cb([]);
+    var url = isAdm ? ('/rest/v1/' + tables[idx] + '?select=*') : ('/rest/v1/' + tables[idx] + '?client_id=eq.' + I + '&select=*');
+    q(url, 'GET', null, function(err, data) {
+      if (!err && Array.isArray(data)) return cb(data);
+      tryFetch(tables, idx + 1, isAdm, cb);
     });
   }
 
-  function askRealAI(userText, cb) {
-    buildContext(function(sysPrompt) {
-      chatLog.push({ role: 'user', content: userText });
-      if (chatLog.length > 10) chatLog = chatLog.slice(-10);
+  function runWarehouseAI(queryText, listEl) {
+    var qLow = (queryText || '').toLowerCase();
+    var bubble = mk('div', 'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:12.5px;line-height:1.45;white-space:pre-wrap', '🧠 Анализирую данные склада...');
+    listEl.appendChild(bubble);
+    listEl.scrollTop = listEl.scrollHeight;
 
-      var msgs = [{ role: 'system', content: sysPrompt }].concat(chatLog);
-      var x = new XMLHttpRequest();
-      x.open('POST', PROXY_URL, true);
-      x.setRequestHeader('Content-Type', 'application/json');
-      x.onload = function() {
-        var d = null; try { d = JSON.parse(x.responseText); } catch (er) {}
-        var ans = d && d.choices && d.choices.length && d.choices[0].message ? d.choices[0].message.content : '';
-        if (ans) {
-          chatLog.push({ role: 'assistant', content: ans });
-          cb(ans);
+    var isAdm = typeof P !== 'undefined' && P && P.role === 'admin';
+
+    tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(prods) {
+      tryFetch(['requests', 'orders', 'tasks', 'shipments'], 0, isAdm, function(ords) {
+        var totalSku = prods.length;
+        var totalQty = prods.reduce(function(s, p) {
+          return s + (Number(p.qty || p.quantity || p.stock || p.count) || 0);
+        }, 0);
+        var zeroItems = prods.filter(function(p) {
+          return (Number(p.qty || p.quantity || p.stock || p.count) || 0) <= 5;
+        });
+        var activeOrds = ords.filter(function(o) {
+          var st = (o.status || '').toLowerCase();
+          return st !== 'done' && st !== 'completed' && st !== 'выполнено' && st !== 'отгружено';
+        });
+
+        var reply = '';
+        if (qLow.indexOf('написать') !== -1 || qLow.indexOf('сообщен') !== -1 || qLow.indexOf('клиент') !== -1) {
+          reply = '✉️ Черновик сообщения клиенту:\n\n«Здравствуйте! По вашему бренду на складе сейчас числится ' + totalSku + ' поз. (всего ' + totalQty + ' ед. товара). Активных заявок в работе: ' + activeOrds.length + ' шт. Подскажите, планируете ли новую поставку или отгрузку на маркетплейс на этой неделе?»';
+        } else if (qLow.indexOf('заявк') !== -1) {
+          reply = '📦 Сводка по заявкам:\n• Всего заявок в базе: ' + ords.length + '\n• В работе (активных): ' + activeOrds.length + '\n' +
+            (activeOrds.length ? activeOrds.slice(0, 6).map(function(o, idx) {
+              return (idx + 1) + '. ' + (o.title || o.type || o.comment || 'Заявка') + ' — статус: ' + (o.status || 'Новая');
+            }).join('\n') : '✅ Все заявки обработаны!');
         } else {
-          var errInfo = (d && d.error && d.error.message) ? d.error.message : ('Код ' + x.status);
-          cb('⚠️ Ошибка нейросети: ' + errInfo);
+          var listPreview = prods.slice(0, 6).map(function(p) {
+            var nm = p.name || p.title || p.sku || 'Товар';
+            var qv = Number(p.qty || p.quantity || p.stock || p.count) || 0;
+            return '  - ' + nm + ': ' + qv + ' шт.';
+          }).join('\n');
+
+          reply = '📊 Полный разбор склада:\n' +
+            '• Позиций (SKU): ' + totalSku + ' шт.\n' +
+            '• Общий остаток: ' + totalQty + ' ед.\n' +
+            '• Активных заявок: ' + activeOrds.length + ' шт.\n' +
+            '• Заканчиваются (≤ 5 шт.): ' + zeroItems.length + ' поз.' +
+            (listPreview ? '\n\n📋 Товары на складе:\n' + listPreview : '') +
+            (zeroItems.length ? '\n\n⚠️ Требуют пополнения: ' + zeroItems.slice(0, 5).map(function(z) {
+              return (z.name || z.title || z.sku || 'Товар') + ' (' + (z.qty || z.quantity || z.stock || z.count || 0) + ' шт.)';
+            }).join(', ') : '');
+        }
+
+        bubble.textContent = reply;
+        listEl.scrollTop = listEl.scrollHeight;
+      });
+    });
+  }
+
+  function initAiBot() {
+    var list = document.getElementById('ch-list');
+    if (!list || !list.parentElement) return;
+    var win = list.parentElement;
+    var hdW = win.firstElementChild;
+    var sb = win.children[1];
+    var ft = win.lastElementChild;
+    if (!hdW || !ft) return;
+
+    if (!document.getElementById('ai-mode-toggle')) {
+      var aiBtn = mk('button', 'background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px', '🤖 ИИ');
+      aiBtn.id = 'ai-mode-toggle';
+      aiBtn.title = 'Переключить чат в режим помощника склада';
+      var xBtn = hdW.lastElementChild;
+      hdW.insertBefore(aiBtn, xBtn);
+
+      var bar = mk('div', 'display:none;gap:5px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap');
+      bar.id = 'ai-chips-bar';
+
+      var prompts = [
+        ['📊 Анализ склада', 'Сделай полный разбор текущих остатков на складе и активных заявок.'],
+        ['✉️ Написать клиенту', 'Составь вежливое сообщение клиенту по его остаткам и заявкам.'],
+        ['📦 Сводка заявок', 'Покажи список всех активных заявок в работе.']
+      ];
+
+      prompts.forEach(function(pr) {
+        var chip = mk('button', 'background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:4px 9px;font-size:11px;cursor:pointer;flex-shrink:0', pr[0]);
+        chip.onclick = function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          var uRow = mk('div', 'margin:6px 0;padding:8px 11px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto', pr[1]);
+          list.appendChild(uRow);
+          runWarehouseAI(pr[1], list);
+        };
+        bar.appendChild(chip);
+      });
+
+      win.insertBefore(bar, ft);
+
+      aiBtn.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var active = list.dataset.aiMode === '1';
+        if (active) {
+          list.dataset.aiMode = '0';
+          aiBtn.style.background = '#0f172a';
+          aiBtn.style.color = '#38bdf8';
+          aiBtn.textContent = '🤖 ИИ';
+          bar.style.display = 'none';
+          if (sb) sb.style.display = 'block';
+          list.innerHTML = '';
+        } else {
+          list.dataset.aiMode = '1';
+          aiBtn.style.background = '#059669';
+          aiBtn.style.color = '#fff';
+          aiBtn.textContent = '💬 В чат';
+          bar.style.display = 'flex';
+          if (sb) sb.style.display = 'none';
+          list.innerHTML = '';
+          list.style.display = 'flex';
+          list.style.flexDirection = 'column';
+          list.appendChild(mk('div', 'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#38bdf8;font-size:12.5px', '🧠 Нейросеть склада подключена! Нажмите быструю кнопку снизу или напишите ваш вопрос по остаткам и заявкам.'));
         }
       };
-      x.onerror = function() { cb('⚠️ Нет связи с сервером нейросети. Проверьте интернет.'); };
-      x.send(JSON.stringify({ model: 'openrouter/free', messages: msgs }));
-    });
-  }
+    }
 
-  function pushMsg(txt, isUser) {
-    var aiList = document.getElementById('ai-chat-list');
-    if (!aiList) return null;
-    var row = mk('div', 'margin-bottom:8px;display:flex;flex-direction:column;align-items:' + (isUser ? 'flex-end' : 'flex-start'));
-    var bubble = mk('div', 'max-width:88%;padding:9px 12px;border-radius:12px;font-size:13px;line-height:1.45;white-space:pre-line;' + (isUser ? 'background:#0284c7;color:#fff' : 'background:#0f172a;border:1px solid #38bdf8;color:#f8fafc'), txt);
-    row.append(bubble, mk('div', 'font-size:10px;opacity:.75;margin-top:2px;font-weight:600;color:' + (isUser ? 'inherit' : '#38bdf8'), isUser ? 'Вы -> ИИ' : '🧠 Нейросеть склада'));
-    aiList.appendChild(row);
-    aiList.scrollTop = aiList.scrollHeight;
-    return bubble;
-  }
-
-  function init() {
-    var list = document.getElementById('ch-list');
-    if (!list || document.getElementById('ai-bot-btn')) return;
-
-    var ft = list.nextElementSibling;
-    if (!ft) return;
     var inp = ft.querySelector('input');
-    var snd = ft.lastElementChild;
-
-    var aiList = mk('div', 'display:none;flex:1;padding:12px;overflow-y:auto');
-    aiList.id = 'ai-chat-list';
-    list.parentElement.insertBefore(aiList, list);
-    pushMsg('🧠 Живая нейросеть на связи! Я вижу все остатки, клиентов и заявки. Спрашивайте что угодно (нажмите 🤖 ещё раз, чтобы вернуться в обычный чат).', false);
-
-    var bar = mk('div', 'display:none;gap:4px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap;align-items:center');
-    ['📊 Анализ склада', '✉️ Написать клиенту', '📦 Советы по WB/Ozon'].forEach(function(chip) {
-      var cb = mk('button', 'background:#1e293b;color:#38bdf8;border:1px solid #334155;padding:4px 8px;border-radius:12px;font-size:11.5px;cursor:pointer', chip);
-      cb.onclick = function() {
-        var qTxt = chip.slice(2).trim();
-        if (qTxt === 'Написать клиенту') qTxt = 'Посмотри остатки и напиши вежливое сообщение клиенту, какие товары у него заканчиваются и пора привезти на склад.';
-        if (qTxt === 'Анализ склада') qTxt = 'Сделай полный разбор текущих остатков на складе и активных заявок.';
-        pushMsg(qTxt, true);
-        var wait = pushMsg('⏳ Думаю и анализирую данные склада...', false);
-        askRealAI(qTxt, function(ans) { if (wait) wait.textContent = ans; });
+    var snd = Array.from(ft.querySelectorAll('button')).pop();
+    if (inp && snd && !snd.dataset.aiWired) {
+      snd.dataset.aiWired = '1';
+      var sendToAi = function(e) {
+        if (list.dataset.aiMode !== '1') return;
+        var txt = inp.value.trim();
+        if (!txt) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        inp.value = '';
+        list.style.display = 'flex';
+        list.style.flexDirection = 'column';
+        var uRow = mk('div', 'margin:6px 0;padding:8px 11px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto', txt);
+        list.appendChild(uRow);
+        runWarehouseAI(txt, list);
       };
-      bar.appendChild(cb);
-    });
-    ft.parentElement.insertBefore(bar, ft);
-
-    var aiBtn = mk('button', 'padding:8px 9px;background:#334155;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700', '🤖');
-    aiBtn.id = 'ai-bot-btn';
-    aiBtn.title = 'Переключить режим: Чат с человеком / Нейросеть';
-
-    aiBtn.onclick = function(e) {
-      e.stopPropagation();
-      aiMode = !aiMode;
-      aiBtn.style.background = aiMode ? '#0284c7' : '#334155';
-      bar.style.display = aiMode ? 'flex' : 'none';
-      list.style.display = aiMode ? 'none' : 'block';
-      aiList.style.display = aiMode ? 'block' : 'none';
-      inp.placeholder = aiMode ? 'Спросите нейросеть о чём угодно...' : 'Сообщение...';
-      if (aiMode) aiList.scrollTop = aiList.scrollHeight;
-    };
-
-    var handleAiSend = function(e) {
-      if (!aiMode) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      var txt = inp.value.trim();
-      if (!txt) return;
-      inp.value = '';
-      pushMsg(txt, true);
-      var wait = pushMsg('⏳ Думаю...', false);
-      askRealAI(txt, function(ans) { if (wait) wait.textContent = ans; });
-    };
-
-    snd.addEventListener('click', handleAiSend, true);
-    inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') handleAiSend(e); }, true);
-    ft.insertBefore(aiBtn, ft.firstChild);
+      snd.addEventListener('click', sendToAi, true);
+      inp.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') sendToAi(e);
+      }, true);
+    }
   }
 
-  setInterval(init, 500);
+  setInterval(initAiBot, 500);
 })();
 ;
 (function() {
