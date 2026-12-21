@@ -522,10 +522,10 @@ loadChat();
 function loadChat() {
 if (!chOpen || typeof P === 'undefined' || !P) return;
 var adm = P.role === 'admin', cid = adm ? chCid : I, list = document.getElementById('ch-list');
-if (!list) return;
+if (!list || list.dataset.aiMode === '1') return;
 if (!cid) { list.innerHTML = 'Сначала создайте клиента, чтобы открыть чат'; return; }
 q('/rest/v1/messages?client_id=eq.' + cid + '&order=created_at.asc&limit=50', 'GET', null, function(e, d) {
-if (e || !d) return;
+if (e || !d || list.dataset.aiMode === '1') return;
 list.innerHTML = '';
 if (!d.length) list.appendChild(mk('div', 'opacity:.6;text-align:center;margin-top:40px', 'Сообщений пока нет'));
 d.forEach(function(m) {
@@ -593,11 +593,18 @@ hdTitle.textContent = '💬 Чат с клиентом • ' + d[0].company_name
 fab.onclick = function() {
 chOpen = !chOpen;
 win.style.display = chOpen ? 'flex' : 'none';
-if (chOpen) { if (adm) fillClients(sel); else loadChat(); chTmr = setInterval(loadChat, 4000); }
-else clearInterval(chTmr);
+if (chOpen) {
+if (list.dataset.aiMode !== '1') {
+if (adm) fillClients(sel); else loadChat();
+}
+chTmr = setInterval(loadChat, 4000);
+} else {
+clearInterval(chTmr);
+}
 };
 xBtn.onclick = function() { chOpen = false; win.style.display = 'none'; clearInterval(chTmr); };
 var send = function() {
+if (list.dataset.aiMode === '1') return;
 var txt = inp.value.trim(), cid = adm ? (sel ? sel.value : chCid) : I;
 if (!txt) return;
 if (!cid) return alert('Не выбран получатель! Сначала создайте клиента в разделе «Новый клиент».');
