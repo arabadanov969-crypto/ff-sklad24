@@ -1312,7 +1312,8 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         chatDialog.push({ role: 'user', content: qRaw });
         if (chatDialog.length > 8) chatDialog = chatDialog.slice(-8);
 
-        var proxyUrl = 'https://' + 'ai.ff-sklad24.ru' + '/api/ai';
+        var host = ['ai', 'ff-sklad24', 'ru'].join('.');
+        var proxyUrl = 'https://' + host + '/api/ai';
 
         fetch(proxyUrl, {
           method: 'POST',
@@ -1334,6 +1335,47 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
       });
     });
   }
+
+  function sendAiMessageFromInput(list, inp) {
+    var txt = inp && inp.value.trim();
+    if (!txt) return;
+    inp.value = '';
+    list.style.display = 'flex';
+    list.style.flexDirection = 'column';
+    appendAiMsg(list, txt, true);
+    runWarehouseAI(txt, list);
+  }
+
+  document.addEventListener('click', function(e) {
+    var list = document.getElementById('ch-list');
+    if (!list || list.dataset.aiMode !== '1') return;
+    var btn = e.target && e.target.closest('button');
+    if (!btn) return;
+    var win = list.parentElement;
+    var ft = win && win.lastElementChild;
+    if (ft && ft.contains(btn)) {
+      var inp = ft.querySelector('input');
+      if (inp && inp.value.trim()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sendAiMessageFromInput(list, inp);
+      }
+    }
+  }, true);
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter') return;
+    var list = document.getElementById('ch-list');
+    if (!list || list.dataset.aiMode !== '1') return;
+    var win = list.parentElement;
+    var ft = win && win.lastElementChild;
+    var inp = ft && ft.querySelector('input');
+    if (inp && document.activeElement === inp && inp.value.trim()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      sendAiMessageFromInput(list, inp);
+    }
+  }, true);
 
   function initAiBot() {
     var list = document.getElementById('ch-list');
@@ -1371,17 +1413,6 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
         list.innerHTML = ''; list.style.display = active ? 'block' : 'flex'; list.style.flexDirection = 'column';
         if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно.', false);
       };
-    }
-
-    var inp = ft.querySelector('input'), snd = Array.from(ft.querySelectorAll('button')).pop();
-    if (inp && snd && !snd.dataset.aiWired) {
-      snd.dataset.aiWired = '1';
-      var origClick = snd.onclick, origKey = inp.onkeydown;
-      snd.onclick = function(e) {
-        if (list.dataset.aiMode === '1') { e.preventDefault(); e.stopPropagation(); var txt = inp.value.trim(); if (!txt) return; inp.value = ''; list.style.display = 'flex'; list.style.flexDirection = 'column'; appendAiMsg(list, txt, true); runWarehouseAI(txt, list); return; }
-        if (origClick) origClick.call(snd, e);
-      };
-      inp.onkeydown = function(e) { if (e.key === 'Enter' && list.dataset.aiMode === '1') { e.preventDefault(); e.stopPropagation(); snd.click(); return; } if (origKey) origKey.call(inp, e); };
     }
   }
   setInterval(initAiBot, 300);
