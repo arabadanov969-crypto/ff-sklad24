@@ -159,9 +159,7 @@ app();
 });
 });
 }
-boot();
-;
-(function() {
+boot();n;n(function() {
   var chOpen = false, chCid = '', chTmr = null;
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -623,9 +621,7 @@ new MutationObserver(setup).observe(document.body, { childList: true, subtree: t
 setInterval(setup, 500);
 setInterval(kickIfBlocked, 4000);
 setup();
-})();
-;
-(function() {
+})();n;n(function() {
   var T_MAP = {
     light: { name: '☀️ Светлая', bg: '#f1f5f9', card: '#ffffff', txt: '#0f172a', brd: '#e2e8f0' },
     lmesh: { name: '🧊 Светлый неон', bg: 'radial-gradient(circle at 12% 10%, rgba(56,189,248,0.22), transparent 42%), radial-gradient(circle at 88% 85%, rgba(16,185,129,0.18), transparent 45%), #f8fafc', card: 'rgba(255,255,255,0.86)', txt: '#0f172a', brd: '#cbd5e1', glass: true },
@@ -759,9 +755,7 @@ applyAll();
 new MutationObserver(init).observe(document.body, { childList: true });
 setInterval(init, 500);
 init();
-})();
-;
-(function() {
+})();n;n(function() {
   var LBL_MAP = JSON.parse(localStorage.getItem('wms_prod_lbls') || '{}');
   function saveMap() { localStorage.setItem('wms_prod_lbls', JSON.stringify(LBL_MAP)); }
   function mk(t, s, txt) { var e = document.createElement(t); if (s) e.style.cssText = s; if (txt !== undefined) e.textContent = txt; return e; }
@@ -889,9 +883,7 @@ var tbl = document.querySelector('table'); if (!tbl) return;
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i]);
 }, 600);
 setInterval(syncCloud, 4000); syncCloud();
-})();
-;
-(function() {
+})();n;n(function() {
   var st = document.createElement('style');
   st.textContent =
     '@keyframes wmsMoneyBg{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}' +
@@ -935,9 +927,7 @@ setInterval(syncCloud, 4000); syncCloud();
 
   new MutationObserver(updateBg).observe(document.body, { childList: true });
   updateBg();
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
   function logHist(cid, info, act) { q('/rest/v1/history', 'POST', { client_id: cid, product_info: info, action: act }, function() {}); }
 
@@ -1105,9 +1095,7 @@ if (!tbl || !adm) return;
 var filtered = L.filter(function(p) { return !Q || (p.article + p.name + (p.size || '')).toLowerCase().indexOf(Q.toLowerCase()) !== -1; });
 for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
 }, 600);
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) {
     var e = document.createElement(t);
     if (css) e.style.cssText = css;
@@ -1254,20 +1242,34 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
   }
 
   setInterval(initChatMedia, 400);
-})();
-;
-(function() {
+})();n;n(function() {
   var aiHistoryHtml = '', chatDialog = [];
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
-  function tryFetch(tables, idx, isAdm, cb) {
-    if (idx >= tables.length) return cb([], null);
-    var tbl = tables[idx];
-    var url = isAdm ? ('/rest/v1/' + tbl + '?select=*') : ('/rest/v1/' + tbl + '?client_id=eq.' + I + '&select=*');
-    q(url, 'GET', null, function(err, data) {
-      if (!err && Array.isArray(data)) return cb(data, tbl);
-      tryFetch(tables, idx + 1, isAdm, cb);
+  function qAsync(path, method, body) {
+    return new Promise(function(resolve) {
+      q(path, method, body, function(err, data) { resolve({ err: err, data: data }); });
     });
+  }
+
+  async function detectTable(candidates, isAdm, cacheKey) {
+    var saved = localStorage.getItem(cacheKey);
+    if (saved) {
+      var u0 = isAdm ? ('/rest/v1/' + saved + '?select=*') : ('/rest/v1/' + saved + '?client_id=eq.' + I + '&select=*');
+      var r0 = await qAsync(u0, 'GET', null);
+      if (!r0.err && Array.isArray(r0.data)) return { table: saved, rows: r0.data };
+      localStorage.removeItem(cacheKey);
+    }
+    for (var i = 0; i < candidates.length; i++) {
+      var tbl = candidates[i];
+      var url = isAdm ? ('/rest/v1/' + tbl + '?select=*') : ('/rest/v1/' + tbl + '?client_id=eq.' + I + '&select=*');
+      var res = await qAsync(url, 'GET', null);
+      if (!res.err && Array.isArray(res.data)) {
+        localStorage.setItem(cacheKey, tbl);
+        return { table: tbl, rows: res.data };
+      }
+    }
+    return { table: null, rows: [] };
   }
 
   function appendAiMsg(listEl, text, isUser) {
@@ -1281,188 +1283,236 @@ for (var i = 1; i < tbl.rows.length; i++) bindRow(tbl.rows[i], filtered[i - 1]);
     return row;
   }
 
-  function runWarehouseAI(queryText, listEl) {
-    var qRaw = (queryText || '').trim(), qLow = qRaw.toLowerCase();
-    var bubble = appendAiMsg(listEl, '🧠 Думаю...', false);
-    var isAdm = typeof P !== 'undefined' && P && P.role === 'admin';
+  async function executeAgentAction(act, ctx) {
+    if (!ctx.isAdm) return '⛔ Управлять базой склада может только администратор.';
+    var t = act.action;
 
-    var sendMatch = qRaw.match(/^(?:напиши|отправь)\s+клиенту[\s:,-]+(.+)$/i);
-    if (isAdm && sendMatch && sendMatch[1]) {
-      var msgToClient = sendMatch[1].trim();
-      var win = listEl.parentElement;
-      var sel = win && win.querySelector('select');
-      var targetCid = sel && sel.value;
-      var clientName = (sel && sel.options[sel.selectedIndex]) ? sel.options[sel.selectedIndex].textContent : 'Клиенту';
-      if (!targetCid) {
-        bubble.textContent = '⚠️ Сначала выбери клиента в выпадающем списке обычного чата (нажми «💬 В чат», выбери клиента и вернись в «🤖 ИИ»).';
-        aiHistoryHtml = listEl.innerHTML;
-        return;
-      }
-      var uName = localStorage.getItem('wms_uname');
-      var sender = uName ? (uName + ' • ' + P.company_name) : (P.company_name || 'Администратор');
-      q('/rest/v1/messages', 'POST', { client_id: targetCid, sender_name: sender, is_admin: true, text: msgToClient }, function(err) {
-        bubble.textContent = err ? ('⚠️ Не удалось отправить: ' + err) : ('✅ Отправлено в чат (' + clientName + '):\n«' + msgToClient + '»');
-        aiHistoryHtml = listEl.innerHTML;
-      });
-      return;
+    if (t === 'update_stock') {
+      if (!ctx.prodTable) return '⚠️ Таблица товаров в базе не найдена.';
+      var item = ctx.prods.find(function(p) { return String(p.id) === String(act.id); }) ||
+                 ctx.prods.find(function(p) { return String(p.name || p.title || p.sku || '').toLowerCase().indexOf(String(act.name || '').toLowerCase()) !== -1; });
+      if (!item) return '⚠️ Не нашёл такой товар в базе.';
+      var qKey = ['qty', 'quantity', 'stock', 'count', 'amount', 'balance'].find(function(k) { return k in item; }) || 'qty';
+      var cur = Number(item[qKey]) || 0;
+      var next = (act.mode === 'add') ? (cur + Number(act.value || 0)) :
+                 (act.mode === 'sub') ? Math.max(0, cur - Number(act.value || 0)) :
+                 Math.max(0, Number(act.value || 0));
+      var patch = {}; patch[qKey] = next;
+      var r = await qAsync('/rest/v1/' + ctx.prodTable + '?id=eq.' + item.id, 'PATCH', patch);
+      return r.err ? ('⚠️ Ошибка обновления: ' + r.err) : ('✅ Остаток «' + (item.name || item.title || item.sku || 'Товар') + '» изменён: ' + cur + ' → ' + next + ' шт.');
     }
 
-    var prodsDone = false, ordsDone = false, prodsData = [], prodTable = null, ordsData = [];
-    function onBothLoaded() {
-      if (!prodsDone || !ordsDone) return;
+    if (t === 'add_product') {
+      if (!ctx.prodTable) return '⚠️ Таблица товаров не найдена.';
+      var cid = act.client_id || (ctx.clients[0] && ctx.clients[0].id);
+      if (!cid) return '⚠️ Сначала создай хотя бы одного клиента.';
+      var sample = ctx.prods[0] || {};
+      var nKey = ['name', 'title', 'product_name'].find(function(k) { return k in sample; }) || 'name';
+      var qKey2 = ['qty', 'quantity', 'stock', 'count'].find(function(k) { return k in sample; }) || 'qty';
+      var payload = { client_id: cid };
+      payload[nKey] = act.name || 'Новый товар';
+      payload[qKey2] = Number(act.qty) || 0;
+      if (act.sku) payload.sku = act.sku;
+      var r2 = await qAsync('/rest/v1/' + ctx.prodTable, 'POST', payload);
+      return r2.err ? ('⚠️ Не удалось добавить товар: ' + r2.err) : ('✅ Товар «' + payload[nKey] + '» (' + payload[qKey2] + ' шт.) добавлен на склад!');
+    }
 
-      var nums = qLow.match(/\d+/g);
-      var isSet = /(измен|постав|сделай|установ|обнов)/i.test(qLow) && nums && nums.length >= 1;
-      var isAdd = /(прибав|добав|пополн|приход|\+)/i.test(qLow) && nums;
-      var isSub = /(спиш|убав|отним|вычт|расход|-)/i.test(qLow) && nums;
+    if (t === 'delete_product') {
+      if (!ctx.prodTable) return '⚠️ Таблица товаров не найдена.';
+      var delItem = ctx.prods.find(function(p) { return String(p.id) === String(act.id); }) ||
+                    ctx.prods.find(function(p) { return String(p.name || p.title || '').toLowerCase().indexOf(String(act.name || '').toLowerCase()) !== -1; });
+      if (!delItem) return '⚠️ Товар для удаления не найден.';
+      var r3 = await qAsync('/rest/v1/' + ctx.prodTable + '?id=eq.' + delItem.id, 'DELETE', null);
+      return r3.err ? ('⚠️ Ошибка удаления: ' + r3.err) : ('🗑️ Товар «' + (delItem.name || delItem.title || 'Товар') + '» удалён со склада.');
+    }
 
-      if (isAdm && prodTable && (isSet || isAdd || isSub)) {
-        var targetProd = prodsData.find(function(p) {
-          var nm = String(p.name || p.title || p.sku || '').toLowerCase();
-          return nm && (qLow.indexOf(nm) !== -1 || nm.indexOf(qLow.replace(/[^а-яa-z0-9]/gi, '').slice(0, 5)) !== -1);
-        }) || (prodsData.length === 1 ? prodsData[0] : null);
+    if (t === 'send_message') {
+      var targetClient = ctx.clients.find(function(c) { return String(c.id) === String(act.client_id); }) ||
+                         ctx.clients.find(function(c) { return String(c.company_name || '').toLowerCase().indexOf(String(act.client_name || '').toLowerCase()) !== -1; }) ||
+                         ctx.selectedClient || ctx.clients[0];
+      if (!targetClient) return '⚠️ Не удалось определить клиента для отправки.';
+      var uName = localStorage.getItem('wms_uname');
+      var sender = uName ? (uName + ' • ' + P.company_name) : (P.company_name || 'Администратор');
+      var r4 = await qAsync('/rest/v1/messages', 'POST', { client_id: targetClient.id, sender_name: sender, is_admin: true, text: act.text }, null);
+      return r4.err ? ('⚠️ Ошибка отправки: ' + r4.err) : ('✅ Сообщение отправлено клиенту «' + targetClient.company_name + '»:\n«' + act.text + '»');
+    }
 
-        if (targetProd) {
-          var qtyKey = ('qty' in targetProd) ? 'qty' : (('quantity' in targetProd) ? 'quantity' : (('stock' in targetProd) ? 'stock' : 'count'));
-          var curVal = Number(targetProd[qtyKey]) || 0;
-          var nextVal = curVal;
-          if (isSet) nextVal = parseInt(nums[nums.length - 1], 10);
-          else if (isAdd) nextVal = curVal + parseInt(nums[0], 10);
-          else if (isSub) nextVal = Math.max(0, curVal - parseInt(nums[0], 10));
+    if (t === 'update_order') {
+      if (!ctx.ordTable) return '⚠️ Таблица заявок не найдена.';
+      var ord = ctx.ords.find(function(o) { return String(o.id) === String(act.id); }) || ctx.ords[0];
+      if (!ord) return '⚠️ Заявка не найдена.';
+      var r5 = await qAsync('/rest/v1/' + ctx.ordTable + '?id=eq.' + ord.id, 'PATCH', { status: act.status || 'Выполнено' });
+      return r5.err ? ('⚠️ Ошибка заявки: ' + r5.err) : ('✅ Статус заявки обновлён на «' + (act.status || 'Выполнено') + '».');
+    }
 
-          var patchObj = {}; patchObj[qtyKey] = nextVal;
-          q('/rest/v1/' + prodTable + '?id=eq.' + targetProd.id, 'PATCH', patchObj, function(err) {
-            bubble.textContent = err ? ('⚠️ Ошибка: ' + err) : ('✅ Остаток «' + (targetProd.name || 'Товар') + '» изменён: ' + curVal + ' → ' + nextVal + ' шт.');
-            aiHistoryHtml = listEl.innerHTML;
-          });
-          return;
-        }
+    return null;
+  }
+
+  async function runWarehouseAI(queryText, listEl) {
+    var qRaw = (queryText || '').trim();
+    var bubble = appendAiMsg(listEl, '🧠 Думаю...', false);
+    var isAdm = typeof P !== 'undefined' && P && P.role === 'admin';
+    var finished = false;
+
+    var ctrl = new AbortController();
+    var hardStop = setTimeout(function() {
+      if (!finished) {
+        finished = true;
+        ctrl.abort();
+        bubble.textContent = '⚠️ Сервер ИИ не ответил за 7.5 секунд. Отправь запрос повторно.';
+        aiHistoryHtml = listEl.innerHTML;
       }
+    }, 7500);
 
-      var itemsSummary = prodsData.slice(0, 15).map(function(p) {
-        return (p.name || p.title || 'Товар') + ' (' + (Number(p.qty || p.quantity || p.stock || p.count) || 0) + ' шт.)';
-      }).join(', ') || 'нет товаров';
+    function finish(text) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(hardStop);
+      bubble.textContent = text;
+      aiHistoryHtml = listEl.innerHTML;
+      listEl.scrollTop = listEl.scrollHeight;
+    }
 
-      var sysPrompt = 'Ты быстрый ИИ-ассистент WMS-склада (WB/Ozon). Отвечай ТОЛЬКО на русском языке (кириллицей, без иероглифов), кратко (2-3 предложения). Ты умеешь менять остатки (если написать: «Измени остаток [товар] на [число]») и писать клиентам («Напиши клиенту: [текст]»). Склад: товаров ' + prodsData.length + ' поз. (' + itemsSummary + '), заявок ' + ordsData.length + ' шт.';
+    try {
+      var results = await Promise.all([
+        detectTable(['items', 'products', 'goods', 'stock', 'inventory', 'warehouse', 'skus'], isAdm, 'wms_ai_ptbl'),
+        detectTable(['requests', 'orders', 'tasks', 'shipments'], isAdm, 'wms_ai_otbl'),
+        isAdm ? qAsync('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name', 'GET', null) : Promise.resolve({ data: [] })
+      ]);
+
+      var prodRes = results[0], ordRes = results[1], clients = (results[2] && results[2].data) || [];
+      var win = listEl.parentElement;
+      var sel = win && win.querySelector('select');
+      var selectedClient = (sel && sel.value) ? clients.find(function(c) { return String(c.id) === String(sel.value); }) : null;
+
+      var clientMap = {};
+      clients.forEach(function(c) { clientMap[c.id] = c.company_name; });
+
+      var prodsList = prodRes.rows.slice(0, 30).map(function(p) {
+        var qVal = Number(p.qty || p.quantity || p.stock || p.count || p.amount || p.balance) || 0;
+        return '{id:"' + p.id + '", name:"' + (p.name || p.title || p.sku || 'Товар') + '", qty:' + qVal + ', client:"' + (clientMap[p.client_id] || '') + '"}';
+      }).join(', ') || 'пусто';
+
+      var ordsList = ordRes.rows.slice(0, 20).map(function(o) {
+        return '{id:"' + o.id + '", title:"' + (o.title || o.type || o.comment || 'Заявка') + '", status:"' + (o.status || 'Новая') + '", client:"' + (clientMap[o.client_id] || '') + '"}';
+      }).join(', ') || 'пусто';
+
+      var clientsList = clients.map(function(c) { return '{id:"' + c.id + '", name:"' + c.company_name + '"}'; }).join(', ') || 'нет';
+
+      var sysPrompt = 'Ты всемогущий ИИ-агент управления WMS-складом (WB/Ozon). Отвечай ТОЛЬКО на русском языке (кириллицей).\n' +
+        'БАЗА СКЛАДА:\n' +
+        '- Клиенты: [' + clientsList + ']\n' +
+        '- Товары: [' + prodsList + ']\n' +
+        '- Заявки: [' + ordsList + ']\n' +
+        'ЕСЛИ ПОЛЬЗОВАТЕЛЬ ПРОСИТ ВЫПОЛНИТЬ ДЕЙСТВИЕ (изменить остаток, добавить/удалить товар, написать клиенту в чат, изменить статус заявки) — ВЕРНИ ТОЛЬКО ЧИСТЫЙ JSON БЕЗ ЛИШНЕГО ТЕКСТА:\n' +
+        '1) {"action":"update_stock","id":"ID_ТОВАРА","name":"НАЗВАНИЕ","mode":"set|add|sub","value":ЧИСЛО,"reply":"Комментарий"}\n' +
+        '2) {"action":"add_product","client_id":"ID_КЛИЕНТА","name":"НАЗВАНИЕ","qty":ЧИСЛО,"reply":"Комментарий"}\n' +
+        '3) {"action":"delete_product","id":"ID_ТОВАРА","name":"НАЗВАНИЕ","reply":"Комментарий"}\n' +
+        '4) {"action":"send_message","client_id":"ID_КЛИЕНТА","client_name":"ИМЯ","text":"СООБЩЕНИЕ_КЛИЕНТУ","reply":"Комментарий"}\n' +
+        '5) {"action":"update_order","id":"ID_ЗАЯВКИ","status":"Выполнено","reply":"Комментарий"}\n' +
+        'ИНАЧЕ отвечай обычным живым текстом на русском языке (2-3 предложения).';
 
       chatDialog.push({ role: 'user', content: qRaw });
       if (chatDialog.length > 6) chatDialog = chatDialog.slice(-6);
 
       var host = ['ai', 'ff-sklad24', 'ru'].join('.');
-      var proxyUrl = 'https://' + host + '/api/ai';
-
-      var ctrl = new AbortController();
-      var timer = setTimeout(function() { ctrl.abort(); }, 8000);
-
-      fetch(proxyUrl, {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog) })
-      }).then(function(r) {
-        clearTimeout(timer);
-        return r.json();
-      }).then(function(d) {
-        var ans = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
-        if (!ans) throw new Error((d && d.error && d.error.message) || 'Нет ответа от ИИ');
-        chatDialog.push({ role: 'assistant', content: ans });
-        bubble.textContent = ans.trim();
-        aiHistoryHtml = listEl.innerHTML;
-        listEl.scrollTop = listEl.scrollHeight;
-      }).catch(function(err) {
-        clearTimeout(timer);
-        bubble.textContent = err.name === 'AbortError'
-          ? '⚠️ Нейросеть долго думает (таймаут 8 сек), отправь сообщение ещё раз.'
-          : ('⚠️ Ошибка ИИ: ' + (err.message || err));
-        aiHistoryHtml = listEl.innerHTML;
-      });
-    }
-
-    tryFetch(['items', 'products', 'goods', 'stock'], 0, isAdm, function(p, tbl) { prodsData = p; prodTable = tbl; prodsDone = true; onBothLoaded(); });
-    tryFetch(['requests', 'orders', 'tasks', 'shipments'], 0, isAdm, function(o) { ordsData = o; ordsDone = true; onBothLoaded(); });
-  }
-
-  function sendAiMessageFromInput(list, inp) {
-    var txt = inp && inp.value.trim();
-    if (!txt) return;
-    inp.value = '';
-    list.style.display = 'flex';
-    list.style.flexDirection = 'column';
-    appendAiMsg(list, txt, true);
-    runWarehouseAI(txt, list);
-  }
-  window.wmsSendAi = sendAiMessageFromInput;
-
-  window.addEventListener('click', function(e) {
-    var list = document.getElementById('ch-list');
-    if (!list || list.dataset.aiMode !== '1') return;
-    var win = list.parentElement;
-    if (!win || !win.contains(e.target)) return;
-    var btn = e.target.closest('button');
-    if (!btn || btn.id === 'ai-mode-toggle' || btn.closest('#ai-chips-bar') || btn.textContent === '✕') return;
-    var inp = win.querySelector('input');
-    if (inp && inp.value.trim()) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      sendAiMessageFromInput(list, inp);
-    }
-  }, true);
-
-  window.addEventListener('keydown', function(e) {
-    if (e.key !== 'Enter') return;
-    var list = document.getElementById('ch-list');
-    if (!list || list.dataset.aiMode !== '1') return;
-    var win = list.parentElement;
-    var inp = win && win.querySelector('input');
-    if (inp && (document.activeElement === inp || inp.value.trim())) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      sendAiMessageFromInput(list, inp);
-    }
-  }, true);
-
-  function initAiBot() {
-    var list = document.getElementById('ch-list');
-    if (!list || !list.parentElement) return;
-    var win = list.parentElement, hdW = win.firstElementChild, sb = win.children[1], ft = win.lastElementChild;
-    if (!hdW || !ft) return;
-
-    if (list.dataset.aiMode === '1' && aiHistoryHtml && list.innerHTML.indexOf('Нейросеть склада') === -1) {
-      list.style.display = 'flex'; list.style.flexDirection = 'column'; list.innerHTML = aiHistoryHtml;
-    }
-
-    if (!document.getElementById('ai-mode-toggle')) {
-      var aiBtn = mk('button', 'background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px', '🤖 ИИ');
-      aiBtn.id = 'ai-mode-toggle';
-      hdW.insertBefore(aiBtn, hdW.lastElementChild);
-
-      var bar = mk('div', 'display:none;gap:5px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap');
-      bar.id = 'ai-chips-bar';
-      [['📊 Анализ склада', 'Сделай живой разбор текущих остатков на складе.'], ['✉️ Написать клиенту', 'Составь вежливое сообщение клиенту по остаткам.'], ['💡 Совет по WB/Ozon', 'Дай полезный совет по упаковке товаров для WB.']].forEach(function(pr) {
-        var chip = mk('button', 'background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:4px 9px;font-size:11px;cursor:pointer;flex-shrink:0', pr[0]);
-        chip.onclick = function(e) { e.preventDefault(); e.stopPropagation(); list.style.display = 'flex'; list.style.flexDirection = 'column'; appendAiMsg(list, pr[1], true); runWarehouseAI(pr[1], list); };
-        bar.appendChild(chip);
-      });
-      win.insertBefore(bar, ft);
-
-      aiBtn.onclick = function(e) {
-        e.preventDefault(); e.stopPropagation();
-        var active = list.dataset.aiMode === '1';
-        list.dataset.aiMode = active ? '0' : '1';
+var r = await fetch('https://' + host + '/api/ai', {
+method: 'POST',
+signal: ctrl.signal,
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ messages: [{ role: 'system', content: sysPrompt }].concat(chatDialog) })
+});
+var d = await r.json();
+var ans = (d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+if (!ans) return finish('⚠️ Пустой ответ от ИИ, повтори запрос.');
+var jsonMatch = ans.match(/{[\s\S]"action"\s:[\s\S]*}/);
+if (jsonMatch) {
+try {
+var actObj = JSON.parse(jsonMatch[0]);
+var execRes = await executeAgentAction(actObj, {
+isAdm: isAdm,
+prodTable: prodRes.table,
+prods: prodRes.rows,
+ordTable: ordRes.table,
+ords: ordRes.rows,
+clients: clients,
+selectedClient: selectedClient
+});
+var finalMsg = execRes || actObj.reply || '✅ Выполнено!';
+chatDialog.push({ role: 'assistant', content: finalMsg });
+return finish(finalMsg + '\n(Обновите страницу, если меняли таблицу)');
+} catch (je) {}
+}
+chatDialog.push({ role: 'assistant', content: ans.trim() });
+finish(ans.trim());
+} catch (err) {
+finish(err.name === 'AbortError' ? '⚠️ Таймаут ответа (7.5 сек), повторите запрос.' : ('⚠️ Ошибка: ' + (err.message || err)));
+}
+}
+function sendAiMessageFromInput(list, inp) {
+var txt = inp && inp.value.trim();
+if (!txt) return;
+inp.value = '';
+list.style.display = 'flex';
+list.style.flexDirection = 'column';
+appendAiMsg(list, txt, true);
+runWarehouseAI(txt, list);
+}
+window.wmsSendAi = sendAiMessageFromInput;
+window.addEventListener('click', function(e) {
+var list = document.getElementById('ch-list');
+if (!list || list.dataset.aiMode !== '1') return;
+var win = list.parentElement;
+if (!win || !win.contains(e.target)) return;
+var btn = e.target.closest('button');
+if (!btn || btn.id === 'ai-mode-toggle' || btn.closest('#ai-chips-bar') || btn.textContent === '✕') return;
+var inp = win.querySelector('input');
+if (inp && inp.value.trim()) { e.preventDefault(); e.stopImmediatePropagation(); sendAiMessageFromInput(list, inp); }
+}, true);
+window.addEventListener('keydown', function(e) {
+if (e.key !== 'Enter') return;
+var list = document.getElementById('ch-list');
+if (!list || list.dataset.aiMode !== '1') return;
+var win = list.parentElement;
+var inp = win && win.querySelector('input');
+if (inp && (document.activeElement === inp || inp.value.trim())) { e.preventDefault(); e.stopImmediatePropagation(); sendAiMessageFromInput(list, inp); }
+}, true);
+function initAiBot() {
+var list = document.getElementById('ch-list');
+if (!list || !list.parentElement) return;
+var win = list.parentElement, hdW = win.firstElementChild, sb = win.children[1], ft = win.lastElementChild;
+if (!hdW || !ft) return;
+if (list.dataset.aiMode === '1' && aiHistoryHtml && list.innerHTML.indexOf('AI-агент склада') === -1) {
+list.style.display = 'flex'; list.style.flexDirection = 'column'; list.innerHTML = aiHistoryHtml;
+}
+if (!document.getElementById('ai-mode-toggle')) {
+var aiBtn = mk('button', 'background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:8px;padding:3px 8px;font-size:11.5px;font-weight:700;cursor:pointer;margin-right:6px', '🤖 ИИ');
+aiBtn.id = 'ai-mode-toggle';
+hdW.insertBefore(aiBtn, hdW.lastElementChild);
+var bar = mk('div', 'display:none;gap:5px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap');
+bar.id = 'ai-chips-bar';
+[['📊 Анализ склада', 'Сделай живой разбор текущих остатков на складе.'], ['✉️ Написать клиенту', 'Составь вежливое сообщение клиенту по остаткам.'], ['💡 Совет по WB/Ozon', 'Дай полезный совет по упаковке товаров для WB.']].forEach(function(pr) {
+var chip = mk('button', 'background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:4px 9px;font-size:11px;cursor:pointer;flex-shrink:0', pr[0]);
+chip.onclick = function(e) { e.preventDefault(); e.stopPropagation(); list.style.display = 'flex'; list.style.flexDirection = 'column'; appendAiMsg(list, pr[1], true); runWarehouseAI(pr[1], list); };
+bar.appendChild(chip);
+});
+win.insertBefore(bar, ft);
+aiBtn.onclick = function(e) {
+e.preventDefault(); e.stopPropagation();
+var active = list.dataset.aiMode === '1';
+list.dataset.aiMode = active ? '0' : '1';
 aiBtn.style.background = active ? '#0f172a' : '#059669';
 aiBtn.style.color = active ? '#38bdf8' : '#fff';
 aiBtn.textContent = active ? '🤖 ИИ' : '💬 В чат';
 bar.style.display = active ? 'none' : 'flex';
 if (sb) sb.style.display = active ? 'block' : 'none';
 list.innerHTML = ''; list.style.display = active ? 'block' : 'flex'; list.style.flexDirection = 'column';
-if (!active) appendAiMsg(list, '🧠 Нейросеть склада подключена! Спрашивайте о чём угодно, меняйте остатки («Измени остаток на 100») или пишите клиенту («Напиши клиенту: текст»).', false);
+if (!active) appendAiMsg(list, '🧠 AI-агент склада готов! Скажи свободными словами, что сделать: изменить остаток, добавить/удалить товар, закрыть заявку или написать клиенту.', false);
 };
 }
 }
 setInterval(initAiBot, 300);
-})();
-;
-(function() {
+})();n;n(function() {
   var selBrand = '', lastHash = '';
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
@@ -1609,9 +1659,7 @@ setInterval(initAiBot, 300);
 
   setInterval(init, 700);
   setInterval(syncClients, 5000);
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openNotes() {
@@ -1697,9 +1745,7 @@ setInterval(initAiBot, 300);
 
   setInterval(init, 600);
   init();
-})();
-;
-(function() {
+})();n;n(function() {
   var st = document.createElement('style');
   st.textContent =
     'body>div:first-child{position:sticky!important;top:0!important;z-index:990!important;background:rgba(2,6,23,0.84)!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;border-bottom:1px solid rgba(255,255,255,0.12)!important;box-shadow:0 4px 20px rgba(0,0,0,0.25)!important}' +
@@ -1820,9 +1866,7 @@ setInterval(initAiBot, 300);
   setInterval(updateUI, 450);
   setInterval(syncOrders, 5000);
   syncOrders();
-})();
-;
-(function() {
+})();n;n(function() {
   var lastMsgId = '', lastOrdCount = -1;
 
   function beep() {
@@ -1893,9 +1937,7 @@ setInterval(initAiBot, 300);
 
   setInterval(checkUpdates, 5000);
   setTimeout(checkUpdates, 1500);
-})();
-;
-(function() {
+})();n;n(function() {
   function mk(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt !== undefined) e.textContent = txt; return e; }
 
   function openImport() {
@@ -1958,9 +2000,7 @@ setInterval(initAiBot, 300);
       searchInp.parentNode.insertBefore(ib, searchInp.nextSibling);
     }
   }, 500);
-})();
-;
-(function() {
+})();n;n(function() {
   var DEF_PRICE = [
     ['Забор груза (короб)', 150],
     ['Приёмка и пересчёт (шт)', 5],
@@ -2204,5 +2244,4 @@ btn.onclick = openBillingModal;
 hd.insertBefore(btn, hd.firstChild);
 }
 setInterval(injectBillingBtn, 800);
-})();
-;
+})();n;n
