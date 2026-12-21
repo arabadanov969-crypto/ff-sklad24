@@ -1834,3 +1834,87 @@ setInterval(syncBilling, 8000);
 })();
 ;
 (function(){try{var d=[],mk=function(t,c,x){var e=document.createElement(t);if(c)e.style.cssText=c;if(x!==undefined)e.textContent=x;return e;},qa=function(p,m,b){return new Promise(function(r){q(p,m,b,function(e,a){r({err:e,data:a});});});};async function dt(cs,ia,k){var s=localStorage.getItem(k);if(s){var r0=await qa(ia?('/rest/v1/'+s+'?select=*'):('/rest/v1/'+s+'?client_id=eq.'+I+'&select=*'),'GET',null);if(!r0.err&&Array.isArray(r0.data))return{table:s,rows:r0.data};localStorage.removeItem(k);}for(var i=0;i<cs.length;i++){var r=await qa(ia?('/rest/v1/'+cs[i]+'?select=*'):('/rest/v1/'+cs[i]+'?client_id=eq.'+I+'&select=*'),'GET',null);if(!r.err&&Array.isArray(r.data)){localStorage.setItem(k,cs[i]);return{table:cs[i],rows:r.data};}}return{table:null,rows:[]};}function am(l,t,u){var r=mk('div',u?'margin:6px 0;padding:8px 12px;border-radius:12px;background:#0284c7;color:#fff;font-size:12.5px;align-self:flex-end;max-width:85%;margin-left:auto;white-space:pre-wrap;word-break:break-word':'margin:6px 0;padding:10px 12px;border-radius:12px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:12.5px;line-height:1.45;white-space:pre-wrap;align-self:flex-start;max-width:92%;word-break:break-word');r.textContent=t;l.appendChild(r);l.scrollTop=l.scrollHeight;return r;}async function ra(a,c){if(!c.ia)return'⛔ Только админ.';if(a.action==='update_stock'&&c.pt){var it=c.ps.find(function(p){return String(p.id)===String(a.id);})||c.ps.find(function(p){return String(p.name||p.title||p.sku||'').toLowerCase().indexOf(String(a.name||'').toLowerCase())!==-1;});if(!it)return'⚠️ Товар не найден.';var qk=['qty','quantity','stock','count','amount','balance'].find(function(k){return k in it;})||'qty',cur=Number(it[qk])||0,nxt=a.mode==='add'?cur+Number(a.value||0):(a.mode==='sub'?Math.max(0,cur-Number(a.value||0)):Math.max(0,Number(a.value||0))),pt={};pt[qk]=nxt;var r=await qa('/rest/v1/'+c.pt+'?id=eq.'+it.id,'PATCH',pt);return r.err?('⚠️ Ошибка: '+r.err):('✅ Остаток «'+(it.name||it.title||it.sku||'Товар')+'»: '+cur+' → '+nxt+' шт.');}if(a.action==='add_product'&&c.pt){var cid=a.client_id||(c.cls[0]&&c.cls[0].id);if(!cid)return'⚠️ Нет клиентов.';var sm=c.ps[0]||{},nk=['name','title','product_name'].find(function(k){return k in sm;})||'name',qk2=['qty','quantity','stock','count'].find(function(k){return k in sm;})||'qty',pl={client_id:cid};pl[nk]=a.name||'Товар';pl[qk2]=Number(a.qty)||0;var r2=await qa('/rest/v1/'+c.pt,'POST',pl);return r2.err?('⚠️ Ошибка: '+r2.err):('✅ Добавлен «'+pl[nk]+'» ('+pl[qk2]+' шт.)');}if(a.action==='delete_product'&&c.pt){var di=c.ps.find(function(p){return String(p.id)===String(a.id);})||c.ps.find(function(p){return String(p.name||p.title||'').toLowerCase().indexOf(String(a.name||'').toLowerCase())!==-1;});if(!di)return'⚠️ Не найден.';var r3=await qa('/rest/v1/'+c.pt+'?id=eq.'+di.id,'DELETE',null);return r3.err?('⚠️ Ошибка: '+r3.err):'🗑️ Удалён.';}if(a.action==='send_message'){var cl=c.cls.find(function(x){return String(x.id)===String(a.client_id);})||c.cls.find(function(x){return String(x.company_name||'').toLowerCase().indexOf(String(a.client_name||'').toLowerCase())!==-1;})||c.cls[0];if(!cl)return'⚠️ Клиент не найден.';var un=localStorage.getItem('wms_uname'),snd=un?(un+' • '+P.company_name):(P.company_name||'Админ'),r4=await qa('/rest/v1/messages','POST',{client_id:cl.id,sender_name:snd,is_admin:true,text:a.text},null);return r4.err?('⚠️ Ошибка: '+r4.err):('✅ Отправлено «'+cl.company_name+'»:\n«'+a.text+'»');}return null;}async function ask(qr,le){var b=am(le,'🧠 Думаю...',false),ia=typeof P!=='undefined'&&P&&P.role==='admin',dn=false,ct=new AbortController(),tm=setTimeout(function(){if(!dn){dn=true;ct.abort();b.textContent='⚠️ Таймаут 14 сек, повтори.';}},14000),fn=function(t){if(dn)return;dn=true;clearTimeout(tm);b.textContent=t;le.scrollTop=le.scrollHeight;};try{var rs=await Promise.all([dt(['items','products','goods','stock','inventory'],ia,'wms_ai_ptbl'),dt(['requests','orders','tasks','shipments'],ia,'wms_ai_otbl'),ia?qa('/rest/v1/profiles?role=in.(client,blocked)&select=id,company_name','GET',null):Promise.resolve({data:[]})]),pr=rs[0],cls=(rs[2]&&rs[2].data)||[],cm={};cls.forEach(function(c){cm[c.id]=c.company_name;});var ps=pr.rows.slice(0,30).map(function(p){return'{id:"'+p.id+'",name:"'+(p.name||p.title||p.sku||'Товар')+'",qty:'+(Number(p.qty||p.quantity||p.stock||p.count)||0)+',client:"'+(cm[p.client_id]||'')+'"}';}).join(',')||'пусто',cs=cls.map(function(c){return'{id:"'+c.id+'",name:"'+c.company_name+'"}';}).join(',')||'нет',sys='Ты ИИ-агент WMS-склада. Отвечай ТОЛЬКО по-русски. Клиенты:['+cs+']. Товары:['+ps+']. Если просят действие — верни ТОЛЬКО JSON: {"action":"update_stock","id":"ID","name":"ИМЯ","mode":"set|add|sub","value":ЧИСЛО} или {"action":"add_product","client_id":"ID","name":"ИМЯ","qty":ЧИСЛО} или {"action":"delete_product","id":"ID","name":"ИМЯ"} или {"action":"send_message","client_id":"ID","client_name":"ИМЯ","text":"ТЕКСТ"}. Иначе отвечай текстом (2-3 предложения).';d.push({role:'user',content:qr});if(d.length>6)d=d.slice(-6);var h=['ai','ff-sklad24','ru'].join('.'),r=await fetch('https://'+h+'/api/ai',{method:'POST',signal:ct.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'system',content:sys}].concat(d)})}),j=await r.json(),an=(j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';if(!an)return fn('⚠️ Пустой ответ.');var jm=an.match(/\{[\s\S]*"action"\s*:[\s\S]*\}/);if(jm){try{var ac=JSON.parse(jm[0]),er=await ra(ac,{ia:ia,pt:pr.table,ps:pr.rows,cls:cls});if(er){d.push({role:'assistant',content:er});return fn(er+'\n(Обновите страницу)');}}catch(je){}}d.push({role:'assistant',content:an.trim()});fn(an.trim());}catch(e){fn(e.name==='AbortError'?'⚠️ Таймаут 14 сек.':'⚠️ Ошибка: '+(e.message||e));}}function mnt(){if(typeof P==='undefined'||!P||document.getElementById('wms-standalone-ai-fab'))return;var fb=mk('button','position:fixed;left:20px;bottom:20px;z-index:9995;background:linear-gradient(135deg,#059669,#0284c7);color:#fff;border:none;padding:12px 18px;border-radius:30px;box-shadow:0 8px 20px rgba(0,0,0,.35);cursor:pointer;font-size:13.5px;font-weight:700','🤖 ИИ-ассистент');fb.id='wms-standalone-ai-fab';var wn=mk('div','display:none;position:fixed;left:20px;bottom:74px;width:340px;height:430px;z-index:9995;background:#1e293b;color:#fff;border-radius:16px;box-shadow:0 15px 35px rgba(0,0,0,.45);flex-direction:column;overflow:hidden;border:1px solid #38bdf8'),hd=mk('div','padding:12px 14px;background:linear-gradient(135deg,#059669,#0284c7);color:#fff;font-weight:700;display:flex;justify-content:space-between;align-items:center');hd.appendChild(mk('span','font-size:13.5px','🤖 ИИ-ассистент склада'));var xb=mk('button','background:none;border:none;color:#fff;cursor:pointer;font-size:15px;font-weight:700','✕');hd.appendChild(xb);var ls=mk('div','flex:1;padding:12px;overflow-y:auto;display:flex;flex-direction:column');am(ls,'🧠 Привет! Я ИИ-ассистент склада. Спрашивай о чём угодно, меняй остатки, добавляй товары или пиши клиентам.',false);var br=mk('div','display:flex;gap:5px;padding:6px 8px;background:#0f172a;border-top:1px solid #334155;overflow-x:auto;white-space:nowrap');[{l:'📊 Анализ',p:'Сделай разбор остатков на складе.'},{l:'✉️ Клиенту',p:'Составь сообщение клиенту по остаткам.'},{l:'💡 Совет WB',p:'Дай совет по упаковке для WB.'}].forEach(function(it){var c=mk('button','background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:14px;padding:4px 9px;font-size:11px;cursor:pointer;flex-shrink:0',it.l);c.onclick=function(){am(ls,it.p,true);ask(it.p,ls);};br.appendChild(c);});var ft=mk('div','padding:8px;border-top:1px solid #475569;display:flex;gap:6px;background:#1e293b'),ip=mk('input','flex:1;padding:8px 10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:13px;outline:none');ip.placeholder='Напиши команду или вопрос...';var sn=mk('button','padding:8px 13px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700','➤'),go=function(){var t=ip.value.trim();if(!t)return;ip.value='';am(ls,t,true);ask(t,ls);};sn.onclick=go;ip.onkeydown=function(e){if(e.key==='Enter')go();};fb.onclick=function(){wn.style.display=wn.style.display==='none'?'flex':'none';if(wn.style.display==='flex')ip.focus();};xb.onclick=function(){wn.style.display='none';};ft.append(ip,sn);wn.append(hd,ls,br,ft);document.body.append(fb,wn);}setInterval(mnt,500);}catch(e){}})();
+;
+(function() {
+  try {
+    function uploadToYandex(file, onProgress) {
+      return new Promise(function(resolve, reject) {
+        var host = ['ai', 'ff-sklad24', 'ru'].join('.');
+        fetch('https://' + host + '/api/sign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fileName: file.name, contentType: file.type || 'application/octet-stream' })
+        }).then(function(r) { return r.json(); }).then(function(d) {
+          if (!d || !d.uploadUrl) return reject(new Error('Не удалось получить ссылку загрузки'));
+          var xhr = new XMLHttpRequest();
+          xhr.open('PUT', d.uploadUrl, true);
+          xhr.upload.onprogress = function(e) {
+            if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+          };
+          xhr.onload = function() {
+            if (xhr.status >= 200 && xhr.status < 300) resolve(d.publicUrl);
+            else reject(new Error('Ошибка Yandex Cloud: ' + xhr.status));
+          };
+          xhr.onerror = function() { reject(new Error('Сетевая ошибка при загрузке файла')); };
+          xhr.send(file);
+        }).catch(reject);
+      });
+    }
+
+    function sendMediaMsgToChat(url, fileName, isVideo) {
+      var list = document.getElementById('ch-list');
+      var win = list && list.parentElement;
+      var sel = win && win.querySelector('select');
+      var adm = typeof P !== 'undefined' && P && P.role === 'admin';
+      var cid = adm ? (sel && sel.value) : (typeof I !== 'undefined' ? I : '');
+      if (!cid) return alert('Сначала выберите получателя в чате!');
+      var uName = localStorage.getItem('wms_uname');
+      var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
+      var prefix = isVideo ? '🎬 Видео: ' : '📎 Файл: ';
+      var text = prefix + fileName + '\n' + url;
+      q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: sender, is_admin: adm, text: text }, function(err) {
+        if (err) alert('Ошибка отправки в чат: ' + err);
+      });
+    }
+
+    document.addEventListener('change', function(e) {
+      var inp = e.target;
+      if (!inp || inp.tagName !== 'INPUT' || inp.type !== 'file' || !inp.files || !inp.files.length) return;
+      var file = inp.files[0];
+      if (!file) return;
+
+      var list = document.getElementById('ch-list');
+      var isChatFile = list && list.parentElement && list.parentElement.contains(inp);
+      if (!isChatFile && file.size <= 45 * 1024 * 1024) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      var badge = document.createElement('div');
+      badge.style.cssText = 'position:fixed;bottom:80px;right:20px;z-index:99999;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;padding:10px 14px;border-radius:12px;font-size:12.5px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.5)';
+      badge.textContent = '⏳ Загрузка в Яндекс Облако: 0%';
+      document.body.appendChild(badge);
+
+      uploadToYandex(file, function(pct) {
+        badge.textContent = '⏳ Загрузка в Яндекс Облако (' + Math.round(file.size / 1048576) + ' МБ): ' + pct + '%';
+      }).then(function(url) {
+        badge.style.color = '#10b981';
+        badge.style.borderColor = '#10b981';
+        badge.textContent = '✅ Файл загружен!';
+        setTimeout(function() { badge.remove(); }, 2500);
+        inp.value = '';
+        if (isChatFile) {
+          sendMediaMsgToChat(url, file.name, file.type && file.type.indexOf('video') === 0);
+        } else {
+          if (navigator.clipboard) navigator.clipboard.writeText(url);
+          alert('✅ Файл загружен в Яндекс Облако!\nПрямая ссылка скопирована:\n' + url);
+        }
+      }).catch(function(err) {
+        badge.style.color = '#ef4444';
+        badge.style.borderColor = '#ef4444';
+        badge.textContent = '⚠️ ' + (err.message || err);
+        setTimeout(function() { badge.remove(); }, 4500);
+      });
+    }, true);
+  } catch (err) {}
+})();
