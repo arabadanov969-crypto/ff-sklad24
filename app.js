@@ -1851,7 +1851,7 @@ setInterval(syncBilling, 8000);
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fileName: file.name, contentType: file.type || 'video/mp4' })
         }).then(function(r) { return r.json(); }).then(function(d) {
-          if (!d || !d.uploadUrl) return reject(new Error('Нет ссылки от сервера'));
+          if (!d || !d.uploadUrl) return reject(new Error('Нет ссылки'));
           var xhr = new XMLHttpRequest();
           xhr.open('PUT', d.uploadUrl, true);
           xhr.timeout = 0;
@@ -1860,9 +1860,9 @@ setInterval(syncBilling, 8000);
           };
           xhr.onload = function() {
             if (xhr.status >= 200 && xhr.status < 300) resolve(d.publicUrl);
-            else reject(new Error('Ошибка бакета: ' + xhr.status));
+            else reject(new Error('Ошибка: ' + xhr.status));
           };
-          xhr.onerror = function() { reject(new Error('Ошибка сети/CORS при загрузке видео')); };
+          xhr.onerror = function() { reject(new Error('Ошибка сети')); };
           xhr.send(file);
         }).catch(reject);
       });
@@ -1874,12 +1874,12 @@ setInterval(syncBilling, 8000);
       var sel = win && win.querySelector('select');
       var adm = typeof P !== 'undefined' && P && P.role === 'admin';
       var cid = adm ? (sel && sel.value) : (typeof I !== 'undefined' ? I : '');
-      if (!cid) return alert('Сначала выберите получателя в чате!');
+      if (!cid) return alert('Сначала выберите получателя!');
       var uName = localStorage.getItem('wms_uname');
       var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
       var text = (isVid ? '🎬 ' : '🖼️ ') + fileName + '\n' + url;
       q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: sender, is_admin: adm, text: text }, function(err) {
-        if (err) alert('Ошибка отправки сообщения в чат: ' + err);
+        if (err) alert('Ошибка: ' + err);
       });
     }
 
@@ -1897,7 +1897,7 @@ setInterval(syncBilling, 8000);
 
         var badge = document.createElement('div');
         badge.style.cssText = 'position:fixed;bottom:85px;left:50%;transform:translateX(-50%);z-index:999999;background:#0f172a;color:#38bdf8;border:2px solid #38bdf8;padding:12px 18px;border-radius:14px;font-size:13.5px;font-weight:700;box-shadow:0 8px 25px rgba(0,0,0,.7);white-space:nowrap';
-        badge.textContent = '⏳ Подготовка файла (' + Math.max(1, Math.round(file.size / 1048576)) + ' МБ)...';
+        badge.textContent = '⏳ Подготовка (' + Math.max(1, Math.round(file.size / 1048576)) + ' МБ)...';
         document.body.appendChild(badge);
 
         uploadToYandex(file, function(pct) {
@@ -1905,7 +1905,7 @@ setInterval(syncBilling, 8000);
         }).then(function(url) {
           badge.style.color = '#10b981';
           badge.style.borderColor = '#10b981';
-          badge.textContent = '✅ Видео/файл загружен!';
+          badge.textContent = '✅ Загружено!';
           setTimeout(function() { badge.remove(); }, 2500);
           sendMediaMsgToChat(url, file.name, isVideoFile(file));
         }).catch(function(err) {
@@ -1918,58 +1918,28 @@ setInterval(syncBilling, 8000);
       inp.click();
     }
 
-    var lastCount = -1, lastClient = '';
-
     setInterval(function() {
       var list = document.getElementById('ch-list');
       if (!list || !list.parentElement) return;
       var win = list.parentElement;
       var ft = win.lastElementChild;
 
-      if (!list.dataset.ycLock) {
-        list.dataset.ycLock = '1';
-        var desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
-        if (desc && desc.set) {
-          Object.defineProperty(list, 'innerHTML', {
-            get: function() { return desc.get.call(this); },
-            set: function(val) {
-              var anyPlaying = Array.from(this.querySelectorAll('video')).some(function(v) { return !v.paused && !v.ended; });
-              if (anyPlaying || document.fullscreenElement) return;
-              if (val === '' && this.querySelector('video, img') && this.children.length > 0) {
-                this.dataset.pendingClear = '1';
-                return;
-              }
-              desc.set.call(this, val);
-            }
-          });
-        }
-      }
-
       if (ft && !document.getElementById('yc-cloud-btn')) {
         var btn = document.createElement('button');
         btn.id = 'yc-cloud-btn';
-        btn.title = 'Загрузить фото/видео до 5 ГБ в Яндекс Облако';
+        btn.title = 'Загрузить фото/видео до 5 ГБ';
         btn.textContent = '☁️';
         btn.style.cssText = 'padding:8px 10px;background:#0284c7;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;flex-shrink:0';
         btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openYandexPicker(); };
         ft.insertBefore(btn, ft.firstChild);
       }
 
-      var sel = win.querySelector('select');
-      var curClient = sel ? sel.value : 'self';
-      if (curClient !== lastClient) {
-        lastClient = curClient;
-        lastCount = -1;
-      }
-
-      var hasNew = false;
       Array.from(list.querySelectorAll('div')).forEach(function(el) {
         if (el.children.length > 0 || el.dataset.ycRendered) return;
         var txt = el.textContent || '';
         var m = txt.match(/(https:\/\/storage\.yandexcloud\.net\/[^\s]+)/);
         if (!m) return;
         el.dataset.ycRendered = '1';
-        hasNew = true;
         var url = m[1];
         var isVid = /\.(mp4|mov|webm|avi|mkv|3gp|m4v)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
         el.innerHTML = '';
@@ -1977,7 +1947,7 @@ setInterval(syncBilling, 8000);
           var v = document.createElement('video');
           v.src = url;
           v.controls = true;
-          v.preload = 'metadata';
+          v.preload = 'none';
           v.playsInline = true;
           v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;height:180px;background:#000;display:block';
           el.appendChild(v);
@@ -1991,16 +1961,10 @@ setInterval(syncBilling, 8000);
         var lnk = document.createElement('a');
         lnk.href = url;
         lnk.target = '_blank';
-        lnk.textContent = '⬇️ Открыть / скачать оригинал';
+        lnk.textContent = '⬇️ Открыть / скачать видео';
         lnk.style.cssText = 'display:inline-block;margin-top:5px;font-size:11.5px;color:#38bdf8;text-decoration:underline';
         el.appendChild(lnk);
       });
-
-      var cnt = list.children.length;
-      if (hasNew || cnt !== lastCount) {
-        lastCount = cnt;
-        list.scrollTop = list.scrollHeight;
-      }
-    }, 300);
+    }, 500);
   } catch (err) {}
 })();
