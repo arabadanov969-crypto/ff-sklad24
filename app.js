@@ -1,3 +1,60 @@
+(function() {
+  var PROXY_URL = 'https://functions.yandexcloud.net/d4e7b2kh97p6e0n79efv';
+  function isTarget(u) {
+    return typeof u === 'string' && (u.indexOf('.supabase.co') !== -1 || u.indexOf('ai.ff-sklad24.ru') !== -1);
+  }
+
+  var origFetch = window.fetch;
+  window.fetch = function(input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (isTarget(url)) {
+      var opts = init || {};
+      var method = (opts.method || (input && input.method) || 'GET').toUpperCase();
+      var hdrObj = {};
+      var srcHdrs = new Headers(opts.headers || (input && input.headers) || {});
+      srcHdrs.forEach(function(v, k) { hdrObj[k] = v; });
+      var pkt = JSON.stringify({ url: url, method: method, headers: hdrObj, body: opts.body || null });
+      return origFetch.call(this, PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: pkt
+      });
+    }
+    return origFetch.apply(this, arguments);
+  };
+
+  var origOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(method, url) {
+    if (isTarget(url)) {
+      this._ycPkt = { url: url, method: (method || 'GET').toUpperCase(), headers: {} };
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = 'POST';
+      args[1] = PROXY_URL;
+      return origOpen.apply(this, args);
+    }
+    return origOpen.apply(this, arguments);
+  };
+
+  var origSetHdr = XMLHttpRequest.prototype.setRequestHeader;
+  XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
+    if (this._ycPkt) {
+      this._ycPkt.headers[k] = v;
+      return;
+    }
+    return origSetHdr.apply(this, arguments);
+  };
+
+  var origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function(body) {
+    if (this._ycPkt) {
+      this._ycPkt.body = body || null;
+      origSetHdr.call(this, 'Content-Type', 'text/plain;charset=UTF-8');
+      return origSend.call(this, JSON.stringify(this._ycPkt));
+    }
+    return origSend.apply(this, arguments);
+  };
+})();
+;
 var U = 'https://' + 'zqlfsytvpxxyftbzqbop' + '.supabase.co';
 var K = 'sb_publishable_CPbaDONyL4cZz1pz1-VkSw_3DG8oO4p';
 var T = localStorage.getItem('t') || '', R = localStorage.getItem('r') || '', I = localStorage.getItem('i') || '';
@@ -643,7 +700,7 @@ setInterval(syncCloud, 4000); syncCloud();
     '.wms-money-item{position:fixed;top:-50px;pointer-events:none;z-index:1;user-select:none;animation:wmsFall linear infinite}';
   document.head.appendChild(st);
 
-  var icons = new Array('💵', '💸', '💰', '🪙', '💵');
+  var icons = new Array('📦', '📦', '🗃️', '🛒', '🚚', '🧾', '🏷️', '📦');
 
   function updateBg() {
     var btn = Array.from(document.querySelectorAll('button')).find(function(b) {
@@ -1878,6 +1935,7 @@ setInterval(syncBilling, 8000);
       var uName = localStorage.getItem('wms_uname');
       var sender = uName ? (uName + ' • ' + P.company_name) : P.company_name;
       var text = (isVid ? '🎬 ' : '🖼️ ') + fileName + '\n' + url;
+      window._ycChatState = { atBottom: true, scrollTop: 999999, client: cid };
       q('/rest/v1/messages', 'POST', { client_id: cid, sender_name: sender, is_admin: adm, text: text }, function(err) {
         if (err) alert('Ошибка: ' + err);
       });
@@ -1918,11 +1976,101 @@ setInterval(syncBilling, 8000);
       inp.click();
     }
 
+    window._ycMediaCache = window._ycMediaCache || {};
+
+    function getCachedMediaNode(url, isVid) {
+      if (window._ycMediaCache[url]) return window._ycMediaCache[url];
+      var wrap = document.createElement('div');
+      wrap.dataset.ycBox = '1';
+      if (isVid) {
+        var v = document.createElement('video');
+        v.src = url;
+        v.controls = true;
+        v.preload = 'metadata';
+        v.playsInline = true;
+        v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;height:180px;background:#000;display:block';
+        v.addEventListener('play', function() { v.dataset.wantPlay = '1'; });
+        v.addEventListener('pause', function() { if (document.body.contains(v)) v.dataset.wantPlay = '0'; });
+        v.addEventListener('ended', function() { v.dataset.wantPlay = '0'; });
+        wrap.appendChild(v);
+      } else {
+        var img = document.createElement('img');
+        img.src = url;
+        img.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;cursor:pointer;display:block;height:200px;object-fit:contain;background:#0f172a';
+        img.onclick = function() { window.open(url, '_blank'); };
+        wrap.appendChild(img);
+      }
+      var lnk = document.createElement('a');
+      lnk.href = url;
+      lnk.target = '_blank';
+      lnk.textContent = '⬇️ Открыть / скачать оригинал';
+      lnk.style.cssText = 'display:inline-block;margin-top:5px;font-size:11.5px;color:#38bdf8;text-decoration:underline';
+      wrap.appendChild(lnk);
+      window._ycMediaCache[url] = wrap;
+      return wrap;
+    }
+
+    function syncChatInstant(list) {
+      Array.from(list.querySelectorAll('div')).forEach(function(el) {
+        if (el.dataset.ycBox || el.querySelector('[data-yc-box]')) return;
+        if (el.children.length > 0) return;
+        var txt = el.textContent || '';
+        var m = txt.match(/(https:\/\/storage\.yandexcloud\.net\/[^\s]+)/);
+        if (!m) return;
+        var url = m[1];
+        var isVid = /\.(mp4|mov|webm|avi|mkv|3gp|m4v)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
+        var node = getCachedMediaNode(url, isVid);
+        el.innerHTML = '';
+        el.appendChild(node);
+        var vid = node.querySelector('video');
+        if (vid && vid.dataset.wantPlay === '1' && vid.paused) {
+          vid.play().catch(function() {});
+        }
+      });
+
+      if (window._ycChatState.atBottom) {
+        list.scrollTop = list.scrollHeight;
+      } else {
+        list.scrollTop = window._ycChatState.scrollTop;
+      }
+    }
+
+    window._ycChatState = window._ycChatState || { atBottom: true, scrollTop: 0, client: '' };
+    var lastUserAction = 0;
+
     setInterval(function() {
       var list = document.getElementById('ch-list');
       if (!list || !list.parentElement) return;
       var win = list.parentElement;
       var ft = win.lastElementChild;
+
+      var sel = win.querySelector('select');
+      var curClient = sel ? sel.value : 'self';
+      if (curClient !== window._ycChatState.client) {
+        window._ycChatState = { atBottom: true, scrollTop: 999999, client: curClient };
+      }
+
+      if (!list.dataset.ycBound) {
+        list.dataset.ycBound = '1';
+        var markUser = function() { lastUserAction = Date.now(); };
+        list.addEventListener('wheel', markUser, { passive: true });
+        list.addEventListener('touchmove', markUser, { passive: true });
+        list.addEventListener('pointerdown', markUser, { passive: true });
+
+        list.addEventListener('scroll', function() {
+          if (Date.now() - lastUserAction < 450) {
+            var dist = list.scrollHeight - list.scrollTop - list.clientHeight;
+            window._ycChatState.atBottom = dist <= 40;
+            window._ycChatState.scrollTop = list.scrollTop;
+          }
+        }, { passive: true });
+
+        var obs = new MutationObserver(function() {
+          syncChatInstant(list);
+        });
+        obs.observe(list, { childList: true });
+        syncChatInstant(list);
+      }
 
       if (ft && !document.getElementById('yc-cloud-btn')) {
         var btn = document.createElement('button');
@@ -1933,38 +2081,6 @@ setInterval(syncBilling, 8000);
         btn.onclick = function(e) { e.preventDefault(); e.stopPropagation(); openYandexPicker(); };
         ft.insertBefore(btn, ft.firstChild);
       }
-
-      Array.from(list.querySelectorAll('div')).forEach(function(el) {
-        if (el.children.length > 0 || el.dataset.ycRendered) return;
-        var txt = el.textContent || '';
-        var m = txt.match(/(https:\/\/storage\.yandexcloud\.net\/[^\s]+)/);
-        if (!m) return;
-        el.dataset.ycRendered = '1';
-        var url = m[1];
-        var isVid = /\.(mp4|mov|webm|avi|mkv|3gp|m4v)(\?|$)/i.test(url) || txt.indexOf('🎬') !== -1;
-        el.innerHTML = '';
-        if (isVid) {
-          var v = document.createElement('video');
-          v.src = url;
-          v.controls = true;
-          v.preload = 'none';
-          v.playsInline = true;
-          v.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;height:180px;background:#000;display:block';
-          el.appendChild(v);
-        } else {
-          var img = document.createElement('img');
-          img.src = url;
-          img.style.cssText = 'max-width:100%;border-radius:10px;margin-top:4px;cursor:pointer;display:block';
-          img.onclick = function() { window.open(url, '_blank'); };
-          el.appendChild(img);
-        }
-        var lnk = document.createElement('a');
-        lnk.href = url;
-        lnk.target = '_blank';
-        lnk.textContent = '⬇️ Открыть / скачать видео';
-        lnk.style.cssText = 'display:inline-block;margin-top:5px;font-size:11.5px;color:#38bdf8;text-decoration:underline';
-        el.appendChild(lnk);
-      });
-    }, 500);
+    }, 200);
   } catch (err) {}
 })();
